@@ -29,6 +29,10 @@ function Home() {
         <img
           src="/images/brand/banner.jpg"
           alt="Kit de absorventes reutilizáveis de tecido beabsorventes"
+          width={1440}
+          height={810}
+          fetchPriority="high"
+          decoding="async"
           className="h-52 w-full object-cover object-[78%_center] sm:h-72 lg:absolute lg:inset-0 lg:h-[36rem]"
         />
         <div className="bg-bg px-4 py-8 sm:px-6 sm:py-10 lg:relative lg:flex lg:h-[36rem] lg:items-center lg:bg-transparent lg:py-0">

@@ -43,6 +43,10 @@ function Cuidados() {
             <img
               src={step.image}
               alt={step.alt}
+              width={900}
+              height={900}
+              loading="lazy"
+              decoding="async"
               className={`aspect-square w-full rounded-lg bg-surface object-contain p-6 sm:p-8 ${index % 2 ? "lg:order-2" : ""}`}
             />
             <div>

@@ -64,6 +64,7 @@ function ProductPage() {
           <ProductPhoto
             src={photo}
             alt={product.name}
+            priority
             className="aspect-square rounded-lg"
           />
           {product.gallery.length > 1 ? (

@@ -6,6 +6,9 @@ export function BrandMark({ className }: { className?: string }) {
     <img
       src="/images/brand/logo.png"
       alt="Beabsorventes"
+      width={256}
+      height={256}
+      decoding="async"
       className={cn("object-contain", className)}
     />
   );
