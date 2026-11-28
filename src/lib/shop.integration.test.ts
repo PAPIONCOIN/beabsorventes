@@ -42,6 +42,7 @@ import {
   lineKey,
   sanitizeLines,
 } from "./cart-store.ts";
+import { mpManifest, mpSignatureValid } from "./mp-signature.ts";
 import { selectCorreiosQuotes } from "./shipping-rules.ts";
 import { tableShippingQuotes } from "./shipping-table.ts";
 import {
@@ -243,6 +244,35 @@ describe("segurança da loja", () => {
     assert.equal(cookie.sameSite, "lax");
     assert.equal(cookie.secure, true);
     process.env.NODE_ENV = previous;
+  });
+
+  it("confere a assinatura do webhook do Mercado Pago", async () => {
+    const secret = "segredo-teste";
+    const dataId = "123456";
+    const requestId = "req-1";
+    const ts = "1700000000";
+    const manifest = mpManifest(dataId, requestId, ts);
+    assert.equal(manifest, "id:123456;request-id:req-1;ts:1700000000;");
+    const { createHmac } = await import("node:crypto");
+    const v1 = createHmac("sha256", secret).update(manifest).digest("hex");
+    assert.equal(
+      await mpSignatureValid({
+        secret,
+        signatureHeader: `ts=${ts},v1=${v1}`,
+        requestId,
+        dataId,
+      }),
+      true,
+    );
+    assert.equal(
+      await mpSignatureValid({
+        secret,
+        signatureHeader: `ts=${ts},v1=${"0".repeat(v1.length)}`,
+        requestId,
+        dataId,
+      }),
+      false,
+    );
   });
 
   it("bloqueia tentativas demais no mesmo e-mail", () => {

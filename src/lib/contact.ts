@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getSql } from "@/lib/db";
 import { sendInboxMail } from "@/lib/send-mail";
-import { rateLimit } from "@/lib/security";
+import { clientRateKey, rateLimit } from "@/lib/security";
 
 export const CONTACT_EMAIL = "beabsorventes@gmail.com";
 export const CONTACT_PHONE_DISPLAY = "+55 11 99589-5103";
@@ -71,19 +71,24 @@ async function ensureContactTable() {
 }
 
 const contactSchema = z.object({
-  name: z.string().trim().min(2),
-  email: z.string().trim().email(),
-  phone: z.string().trim().optional().default(""),
-  topic: z.string().trim().min(2),
-  message: z.string().trim().min(10),
+  name: z.string().trim().min(2).max(80),
+  email: z.string().trim().email().max(120),
+  phone: z.string().trim().max(20).optional().default(""),
+  topic: z.string().trim().min(2).max(60),
+  message: z.string().trim().min(10).max(2000),
 });
 
 export const sendContactMessage = createServerFn({ method: "POST" })
   .validator(contactSchema)
   .handler(async ({ data }) => {
-    const limited = rateLimit(`contact:${data.email.toLowerCase()}`, 6, 60 * 60 * 1000);
+    const email = data.email.toLowerCase();
+    const limited = rateLimit(`contact:${email}`, 6, 60 * 60 * 1000);
     if (!limited.ok) {
       return { ok: false as const, mailed: false, message: limited.message };
+    }
+    const byIp = rateLimit(await clientRateKey("contact"), 12, 60 * 60 * 1000);
+    if (!byIp.ok) {
+      return { ok: false as const, mailed: false, message: byIp.message };
     }
     let saved = false;
     try {

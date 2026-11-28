@@ -101,7 +101,7 @@ export const requestPasswordReset = createServerFn({ method: "POST" })
 export const resetPasswordWithToken = createServerFn({ method: "POST" })
   .validator(
     z.object({
-      token: z.string().min(16),
+      token: z.string().min(16).max(80),
       password: z.string().min(6).max(72),
     }),
   )

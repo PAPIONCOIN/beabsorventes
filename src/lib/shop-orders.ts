@@ -9,7 +9,7 @@ import {
 } from "@/lib/customers";
 import { digitsOnly } from "@/lib/utils";
 import { getPasswordHash, setPasswordForEmail, verifyPassword } from "@/lib/customer-auth";
-import { createMelhorEnvioShipment, fetchMelhorEnvioTracking, getMelhorEnvioAccount, listMelhorEnvioShipments, trackingLink } from "@/lib/melhor-envio";
+import { createMelhorEnvioShipment, fetchMelhorEnvioTracking, getMelhorEnvioAccount, listMelhorEnvioShipments, safeTrackingUrl, trackingLink } from "@/lib/melhor-envio";
 import { rateLimit, sessionCookie, sessionSecret } from "@/lib/security";
 import { hexEqual, hmacHex } from "@/lib/hmac";
 
@@ -325,9 +325,9 @@ export async function updateOrderTracking(update: {
           : "";
   try {
     const sql = await ensureOrdersTable();
-    const tracking = update.tracking ?? "";
-    const trackingUrl = update.trackingUrl ?? "";
-    const orderId = update.orderId ?? "";
+    const tracking = (update.tracking ?? "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 30).toUpperCase();
+    const trackingUrl = safeTrackingUrl(update.trackingUrl ?? "") || (tracking ? trackingLink(tracking) : "");
+    const orderId = (update.orderId ?? "").trim().slice(0, 40);
     if (orderId) {
       await sql`
         update orders set
@@ -346,7 +346,7 @@ export async function updateOrderTracking(update: {
           tracking = ${tracking},
           tracking_url = case when ${trackingUrl} = '' then tracking_url else ${trackingUrl} end,
           updated_at = now()
-        where tracking = ${tracking} or order_id = ${tracking}
+        where upper(tracking) = ${tracking}
       `;
     }
   } catch (error) {
@@ -358,7 +358,7 @@ export const openAccount = createServerFn({ method: "POST" })
   .validator(
     z.object({
       email: z.string().trim().email(),
-      password: z.string().optional().default(""),
+      password: z.string().max(72).optional().default(""),
       phone: z.string().trim().optional().default(""),
       cep: z.string().trim().optional().default(""),
     }),
@@ -489,7 +489,7 @@ export const updateAccount = createServerFn({ method: "POST" })
     const email = await sessionEmail();
     if (!email) return { ok: false as const, message: "Entre de novo para salvar." };
     try {
-      const customer = await upsertCustomer({ ...data, email, source: "cadastro" });
+      const customer = await upsertCustomer({ ...data, email, source: "cadastro" }, { overwrite: true });
       return { ok: true as const, customer };
     } catch (error) {
       console.error("[conta] update", error);
@@ -501,7 +501,7 @@ export const changeAccountPassword = createServerFn({ method: "POST" })
   .validator(
     z.object({
       current: z.string().optional().default(""),
-      password: z.string().min(6),
+      password: z.string().min(6).max(72),
     }),
   )
   .handler(async ({ data }) => {
@@ -715,7 +715,7 @@ export const refreshOrderTracking = createServerFn({ method: "POST" })
   });
 
 export const getOrderPaymentState = createServerFn({ method: "GET" })
-  .validator(z.object({ orderId: z.string().trim().min(4).max(40) }))
+  .validator(z.object({ orderId: z.string().trim().regex(/^BEA-[A-HJ-NP-Z2-9]{8}$/i) }))
   .handler(async ({ data }) => {
     const order = await getOrder(data.orderId.trim());
     if (!order) return { ok: false as const, status: "" };
@@ -725,8 +725,8 @@ export const getOrderPaymentState = createServerFn({ method: "GET" })
 export const lookupPublicTracking = createServerFn({ method: "POST" })
   .validator(
     z.object({
-      query: z.string().trim().min(4),
-      email: z.string().trim().optional().default(""),
+      query: z.string().trim().min(4).max(40),
+      email: z.string().trim().email().max(120),
     }),
   )
   .handler(async ({ data }) => {

@@ -755,8 +755,12 @@ function Admin() {
               const result = await registerCustomer({
                 data: { ...newCustomer, source: "cadastro" },
               });
-              if (!result.customer) {
-                setAddError("Não gravou. Ligue o banco Postgres na Vercel e faça o Redeploy.");
+              if (!result.ok || !result.customer) {
+                setAddError(
+                  "message" in result && result.message
+                    ? result.message
+                    : "Não gravou. Ligue o banco Postgres na Vercel e faça o Redeploy.",
+                );
                 return;
               }
             }

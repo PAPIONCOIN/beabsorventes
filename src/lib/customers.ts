@@ -25,17 +25,17 @@ export type Customer = {
 };
 
 const customerSchema = z.object({
-  name: z.string().trim().min(2),
-  email: z.string().trim().email(),
-  phone: z.string().trim().optional().default(""),
-  document: z.string().trim().optional().default(""),
-  cep: z.string().trim().optional().default(""),
-  street: z.string().trim().optional().default(""),
-  number: z.string().trim().optional().default(""),
-  complement: z.string().trim().optional().default(""),
-  neighborhood: z.string().trim().optional().default(""),
-  city: z.string().trim().optional().default(""),
-  state: z.string().trim().optional().default(""),
+  name: z.string().trim().min(2).max(80),
+  email: z.string().trim().email().max(120),
+  phone: z.string().trim().max(20).optional().default(""),
+  document: z.string().trim().max(20).optional().default(""),
+  cep: z.string().trim().max(12).optional().default(""),
+  street: z.string().trim().max(120).optional().default(""),
+  number: z.string().trim().max(20).optional().default(""),
+  complement: z.string().trim().max(80).optional().default(""),
+  neighborhood: z.string().trim().max(80).optional().default(""),
+  city: z.string().trim().max(80).optional().default(""),
+  state: z.string().trim().max(2).optional().default(""),
   source: z.enum(["cadastro", "checkout"]).optional().default("cadastro"),
   password: z.string().min(6).max(72).optional(),
 });
@@ -111,8 +111,12 @@ function mapRow(row: {
   };
 }
 
-export async function upsertCustomer(input: z.infer<typeof customerSchema>) {
+export async function upsertCustomer(
+  input: z.infer<typeof customerSchema>,
+  options?: { overwrite?: boolean },
+) {
   const data = customerSchema.parse(input);
+  const overwrite = Boolean(options?.overwrite);
   const sql = await getSql();
   await sql`
     create table if not exists customers (
@@ -155,28 +159,72 @@ export async function upsertCustomer(input: z.infer<typeof customerSchema>) {
       now()
     )
     on conflict (email) do update set
-      name = excluded.name,
-      phone = case when excluded.phone = '' then customers.phone else excluded.phone end,
-      document = case when excluded.document = '' then customers.document else excluded.document end,
-      cep = case when excluded.cep = '' then customers.cep else excluded.cep end,
-      street = case when excluded.street = '' then customers.street else excluded.street end,
-      number = case when excluded.number = '' then customers.number else excluded.number end,
-      complement = case when excluded.complement = '' then customers.complement else excluded.complement end,
-      neighborhood = case when excluded.neighborhood = '' then customers.neighborhood else excluded.neighborhood end,
-      city = case when excluded.city = '' then customers.city else excluded.city end,
-      state = case when excluded.state = '' then customers.state else excluded.state end,
+      name = case
+        when ${overwrite} then excluded.name
+        when customers.password_hash <> '' then customers.name
+        else excluded.name
+      end,
+      phone = case
+        when ${overwrite} and excluded.phone <> '' then excluded.phone
+        when ${overwrite} then customers.phone
+        when customers.phone <> '' then customers.phone
+        when excluded.phone = '' then customers.phone
+        else excluded.phone
+      end,
+      document = case
+        when ${overwrite} and excluded.document <> '' then excluded.document
+        when ${overwrite} then customers.document
+        when customers.document <> '' then customers.document
+        when excluded.document = '' then customers.document
+        else excluded.document
+      end,
+      cep = case
+        when ${overwrite} and excluded.cep <> '' then excluded.cep
+        when ${overwrite} then customers.cep
+        when customers.cep <> '' then customers.cep
+        when excluded.cep = '' then customers.cep
+        else excluded.cep
+      end,
+      street = case
+        when ${overwrite} and excluded.street <> '' then excluded.street
+        when not ${overwrite} and customers.password_hash <> '' then customers.street
+        when excluded.street = '' then customers.street
+        else excluded.street
+      end,
+      number = case
+        when ${overwrite} and excluded.number <> '' then excluded.number
+        when not ${overwrite} and customers.password_hash <> '' then customers.number
+        when excluded.number = '' then customers.number
+        else excluded.number
+      end,
+      complement = case
+        when ${overwrite} then excluded.complement
+        when customers.password_hash <> '' then customers.complement
+        else excluded.complement
+      end,
+      neighborhood = case
+        when ${overwrite} and excluded.neighborhood <> '' then excluded.neighborhood
+        when not ${overwrite} and customers.password_hash <> '' then customers.neighborhood
+        when excluded.neighborhood = '' then customers.neighborhood
+        else excluded.neighborhood
+      end,
+      city = case
+        when ${overwrite} and excluded.city <> '' then excluded.city
+        when not ${overwrite} and customers.password_hash <> '' then customers.city
+        when excluded.city = '' then customers.city
+        else excluded.city
+      end,
+      state = case
+        when ${overwrite} and excluded.state <> '' then excluded.state
+        when not ${overwrite} and customers.password_hash <> '' then customers.state
+        when excluded.state = '' then customers.state
+        else excluded.state
+      end,
       source = customers.source,
       updated_at = now()
     returning *
   `;
   const row = rows[0];
-  if (row && data.password) {
-    const { getPasswordHash, setPasswordForEmail } = await import("@/lib/customer-auth");
-    const existingHash = await getPasswordHash(data.email);
-    if (!existingHash) {
-      await setPasswordForEmail(data.email, data.password);
-    }
-  }
   return row ? mapRow(row) : null;
 }
 
@@ -191,22 +239,31 @@ export async function getCustomerByEmail(email: string) {
 export const registerCustomer = createServerFn({ method: "POST" })
   .validator(customerSchema)
   .handler(async ({ data }) => {
+    const email = data.email.trim().toLowerCase();
+    const limited = rateLimit(`register:${email}`, 8, 60 * 60 * 1000);
+    if (!limited.ok) {
+      return { ok: false as const, customer: null, message: limited.message };
+    }
     try {
-      if (data.password) {
-        const existing = await getCustomerByEmail(data.email);
+      const existing = await getCustomerByEmail(email);
+      if (existing) {
         const { getPasswordHash } = await import("@/lib/customer-auth");
-        const hash = existing ? await getPasswordHash(data.email) : "";
-        if (existing && hash) {
-          return {
-            ok: false as const,
-            customer: null,
-            message: "Este e-mail já tem cadastro. Entre ou recupere a senha.",
-          };
-        }
+        const hash = await getPasswordHash(email);
+        return {
+          ok: false as const,
+          customer: null,
+          message: hash
+            ? "Este e-mail já tem cadastro. Entre ou recupere a senha."
+            : "Este e-mail já está na loja. Entre com o WhatsApp e o CEP do primeiro acesso.",
+        };
       }
-      const customer = await upsertCustomer({ ...data, source: "cadastro" });
+      const customer = await upsertCustomer({ ...data, email, source: "cadastro" });
       if (!customer) {
         return { ok: false as const, customer: null, message: "Não foi possível gravar o cadastro." };
+      }
+      if (data.password) {
+        const { setPasswordForEmail } = await import("@/lib/customer-auth");
+        await setPasswordForEmail(email, data.password);
       }
       return { ok: true as const, customer };
     } catch (error) {
@@ -216,10 +273,9 @@ export const registerCustomer = createServerFn({ method: "POST" })
   });
 
 export const saveCheckoutCustomer = createServerFn({ method: "POST" })
-  .validator(customerSchema)
-  .handler(async ({ data }) => {
-    await upsertCustomer({ ...data, source: data.source ?? "checkout" });
-    return { ok: true as const };
+  .validator(customerSchema.omit({ password: true }))
+  .handler(async () => {
+    return { ok: false as const, message: "Os dados da compra são gravados no checkout." };
   });
 
 export const adminLogin = createServerFn({ method: "POST" })
@@ -334,7 +390,8 @@ export const adminDeleteCustomer = createServerFn({ method: "POST" })
   });
 
 export const getCustomerStoreStatus = createServerFn({ method: "GET" }).handler(
-  async () => ({
-    postgres: Boolean(process.env.DATABASE_URL?.trim()),
-  }),
+  async () => {
+    if (!(await isAdmin())) return { postgres: false };
+    return { postgres: Boolean(process.env.DATABASE_URL?.trim()) };
+  },
 );

@@ -5,32 +5,32 @@ import { upsertCustomer } from "@/lib/customers";
 import { shippingPayable } from "@/lib/melhor-envio";
 import { sendOrderMail } from "@/lib/order-mail";
 import { getProduct, PRINTS, type PrintId, type SizeId } from "@/lib/products";
-import { publicOrigin, rateLimit } from "@/lib/security";
+import { clientRateKey, publicOrigin, rateLimit } from "@/lib/security";
 import { fetchShippingQuotes } from "@/lib/shipping";
 import { persistOrder, updateOrderStatus } from "@/lib/shop-orders";
 import { isValidCpf } from "@/lib/utils";
 
 const itemSchema = z.object({
-  slug: z.string().min(1),
-  printId: z.string().min(1),
-  size: z.string().min(1),
+  slug: z.string().min(1).max(40),
+  printId: z.string().min(1).max(20),
+  size: z.string().min(1).max(20),
   qty: z.number().int().positive().max(20),
 });
 
 const checkoutSchema = z.object({
-  name: z.string().trim().min(2),
-  email: z.string().trim().email(),
+  name: z.string().trim().min(2).max(80),
+  email: z.string().trim().email().max(120),
   cep: z.string().regex(/^\d{8}$/),
-  street: z.string().trim().min(2),
-  number: z.string().trim().min(1),
-  complement: z.string().trim().optional().default(""),
-  neighborhood: z.string().trim().min(2),
-  city: z.string().trim().min(2),
+  street: z.string().trim().min(2).max(120),
+  number: z.string().trim().min(1).max(20),
+  complement: z.string().trim().max(80).optional().default(""),
+  neighborhood: z.string().trim().min(2).max(80),
+  city: z.string().trim().min(2).max(80),
   state: z.string().trim().min(2).max(2),
   payment: z.enum(["pix", "card"]),
   phone: z.string().regex(/^\d{10,11}$/),
   document: z.string().regex(/^\d{11}$/).refine(isValidCpf, "CPF inválido"),
-  items: z.array(itemSchema).min(1),
+  items: z.array(itemSchema).min(1).max(20),
   shippingServiceId: z.number().int().positive(),
 });
 
@@ -180,6 +180,17 @@ export const createMpCheckout = createServerFn({ method: "POST" })
         items: [],
         totals: cartTotals([], data.payment, 0),
         message: limited.message,
+      };
+    }
+    const byIp = rateLimit(await clientRateKey("checkout"), 20, 15 * 60 * 1000);
+    if (!byIp.ok) {
+      return {
+        ok: false as const,
+        reason: "gateway" as const,
+        orderId: newOrderId(),
+        items: [],
+        totals: cartTotals([], data.payment, 0),
+        message: byIp.message,
       };
     }
     const lines = checkoutLines(data.items);

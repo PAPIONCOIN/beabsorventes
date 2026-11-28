@@ -8,15 +8,16 @@ import {
   type ShippingQuote,
 } from "@/lib/melhor-envio";
 import { FREE_SHIPPING_FROM } from "@/lib/utils";
+import { clientRateKey, rateLimit } from "@/lib/security";
 import { selectCorreiosQuotes } from "@/lib/shipping-rules";
 import { tableShippingQuotes } from "@/lib/shipping-table";
 
 export { tableShippingQuotes };
 
 const itemSchema = z.object({
-  slug: z.string().min(1),
+  slug: z.string().min(1).max(40),
   printId: z.string().optional().default("padrao"),
-  size: z.string().optional().default("Único"),
+  size: z.string().max(20).optional().default("Único"),
   qty: z.number().int().positive().max(20),
 });
 
@@ -53,10 +54,14 @@ export const quoteShipping = createServerFn({ method: "POST" })
   .validator(
     z.object({
       cep: z.string().regex(/^\d{8}$/),
-      items: z.array(itemSchema).min(1),
+      items: z.array(itemSchema).min(1).max(20),
     }),
   )
   .handler(async ({ data }) => {
+    const limited = rateLimit(await clientRateKey("quote"), 30, 10 * 60 * 1000);
+    if (!limited.ok) {
+      return { ready: false, source: "tabela" as const, meError: "", quotes: [] as QuotedShipping[] };
+    }
     const subtotal = data.items.reduce((sum, item) => {
       const product = getProduct(item.slug);
       return sum + (product ? product.priceCents * item.qty : 0);

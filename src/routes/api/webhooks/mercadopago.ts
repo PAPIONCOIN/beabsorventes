@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { mpSignatureValid } from "@/lib/mp-signature";
 import { sendOrderMail } from "@/lib/order-mail";
 import { getOrder, sendPaidOrderToMelhorEnvio, updateOrderStatus } from "@/lib/shop-orders";
 
@@ -62,6 +63,18 @@ async function handleMercadoPago(request: Request) {
         const paymentId = await paymentIdFrom(request);
         if (!paymentId || !/^\d{1,20}$/.test(String(paymentId))) {
           return Response.json({ ok: true, ignored: true });
+        }
+        const webhookSecret = process.env.MERCADOPAGO_WEBHOOK_SECRET?.trim();
+        if (webhookSecret) {
+          const signed = await mpSignatureValid({
+            secret: webhookSecret,
+            signatureHeader: request.headers.get("x-signature"),
+            requestId: request.headers.get("x-request-id"),
+            dataId: String(paymentId),
+          });
+          if (!signed) {
+            return Response.json({ ok: false }, { status: 401 });
+          }
         }
 
         const response = await fetch(

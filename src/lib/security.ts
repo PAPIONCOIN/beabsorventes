@@ -62,3 +62,15 @@ export function hostAllowed(host: string) {
   const name = host.split(":")[0]?.toLowerCase() ?? "";
   return ALLOWED_HOSTS.has(name);
 }
+
+export async function clientRateKey(bucket: string) {
+  let ip = "local";
+  try {
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const forwarded = getRequest().headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+    ip = (forwarded || getRequest().headers.get("x-real-ip") || "local").slice(0, 80);
+  } catch {
+    ip = "local";
+  }
+  return `${bucket}:${ip}`;
+}
