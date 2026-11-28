@@ -216,7 +216,7 @@ export async function fetchMelhorEnvioQuotes(
 }
 
 export function shippingPayable(subtotalCents: number, quoteCents: number) {
-  if (subtotalCents >= FREE_SHIPPING_FROM) return 0;
+  if (subtotalCents > FREE_SHIPPING_FROM) return 0;
   return quoteCents;
 }
 

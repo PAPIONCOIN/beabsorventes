@@ -6,7 +6,7 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export const PIX_DISCOUNT = 0.05;
-export const FREE_SHIPPING_FROM = 18000;
+export const FREE_SHIPPING_FROM = 30000;
 export const SHIPPING_CENTS = 1990;
 
 export function formatBRL(cents: number) {
@@ -18,7 +18,7 @@ export function formatBRL(cents: number) {
 
 export function shippingFor(subtotalCents: number) {
   if (subtotalCents <= 0) return 0;
-  return subtotalCents >= FREE_SHIPPING_FROM ? 0 : SHIPPING_CENTS;
+  return subtotalCents > FREE_SHIPPING_FROM ? 0 : SHIPPING_CENTS;
 }
 
 export function digitsOnly(value: string) {

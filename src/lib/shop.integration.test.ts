@@ -129,11 +129,11 @@ describe("checkout: preço + frete", () => {
     assert.match(formatBRL(kit), /105,00/);
   });
 
-  it("libera frete a partir de R$ 180 e zera sacola vazia", () => {
+  it("libera frete acima de R$ 300 e zera sacola vazia", () => {
     assert.equal(shippingFor(0), 0);
-    assert.equal(shippingFor(FREE_SHIPPING_FROM - 1), SHIPPING_CENTS);
-    assert.equal(shippingFor(FREE_SHIPPING_FROM), 0);
-    assert.equal(FREE_SHIPPING_FROM, 18000);
+    assert.equal(shippingFor(FREE_SHIPPING_FROM), SHIPPING_CENTS);
+    assert.equal(shippingFor(FREE_SHIPPING_FROM + 1), 0);
+    assert.equal(FREE_SHIPPING_FROM, 30000);
   });
 
   it("soma várias peças como no carrinho", () => {
@@ -173,12 +173,12 @@ describe("sacola", () => {
   });
 
   it("reproduz totais da sacola com PIX e frete grátis", () => {
-    const lines = sanitizeLines([{ slug: "kit-4", printId: "padrao", size: "Único", qty: 2 }]);
+    const lines = sanitizeLines([{ slug: "kit-4", printId: "padrao", size: "Único", qty: 3 }]);
     const pix = cartTotals(lines, "pix");
     const card = cartTotals(lines, "card", 2990);
-    assert.equal(pix.subtotal, 21000);
+    assert.equal(pix.subtotal, 31500);
     assert.equal(pix.shipping, 0);
-    assert.equal(pix.discount, Math.round(21000 * PIX_DISCOUNT));
+    assert.equal(pix.discount, Math.round(31500 * PIX_DISCOUNT));
     assert.equal(card.shipping, 2990);
     assert.equal(card.discount, 0);
   });

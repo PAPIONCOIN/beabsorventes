@@ -7,7 +7,7 @@ import {
   sanitizeLines,
   useCartStore,
 } from "@/lib/cart-store";
-import { formatBRL } from "@/lib/utils";
+import { formatBRL, FREE_SHIPPING_FROM } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { QtyStepper } from "@/components/product/qty-stepper";
 import { FreightQuote } from "@/components/shipping/freight-quote";
@@ -133,7 +133,7 @@ export function CartDrawer() {
             </div>
           ) : null}
           <p className="mt-2 text-xs text-muted">
-            Frete cotado pelo CEP antes de pagar. Grátis a partir de R$ 180.
+            Frete cotado pelo CEP antes de pagar. Grátis acima de {formatBRL(FREE_SHIPPING_FROM)}.
             PIX com 5% de desconto.
           </p>
           <Button asChild className="mt-4 w-full" disabled={lines.length === 0}>
