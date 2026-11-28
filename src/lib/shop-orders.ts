@@ -731,6 +731,12 @@ export const getOrderPaymentState = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const order = await getOrder(data.orderId.trim());
     if (!order) return { ok: false as const, status: "" };
+    if (order.status === "pending" || order.status === "demo") {
+      const { confirmPendingOrder } = await import("@/lib/mp-confirm");
+      await confirmPendingOrder(order.orderId);
+      const fresh = await getOrder(order.orderId);
+      return { ok: true as const, status: fresh?.status || order.status, orderId: order.orderId };
+    }
     return { ok: true as const, status: order.status, orderId: order.orderId };
   });
 

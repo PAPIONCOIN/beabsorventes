@@ -41,28 +41,40 @@ function Pedido() {
       return;
     }
     let cancelled = false;
-    getOrderPaymentState({ data: { orderId } })
-      .then((result) => {
-        if (cancelled) return;
-        if (!result.ok) {
-          setRemote("missing");
-          return;
-        }
-        if (result.status === "paid" || result.status === "posted" || result.status === "delivered") {
-          setRemote("paid");
-          return;
-        }
-        if (result.status === "cancelled" || result.status === "canceled") {
-          setRemote("cancelled");
-          return;
-        }
-        setRemote("pending");
-      })
-      .catch(() => {
-        if (!cancelled) setRemote("unknown");
-      });
+    let timer = 0;
+    let tries = 0;
+    const pull = () => {
+      getOrderPaymentState({ data: { orderId } })
+        .then((result) => {
+          if (cancelled) return;
+          if (!result.ok) {
+            setRemote("missing");
+            return;
+          }
+          if (result.status === "paid" || result.status === "posted" || result.status === "delivered") {
+            setRemote("paid");
+            return;
+          }
+          if (result.status === "cancelled" || result.status === "canceled") {
+            setRemote("cancelled");
+            return;
+          }
+          if (tries < 4) {
+            tries += 1;
+            setRemote("pending");
+            timer = window.setTimeout(pull, 4000);
+            return;
+          }
+          setRemote("pending");
+        })
+        .catch(() => {
+          if (!cancelled) setRemote("unknown");
+        });
+    };
+    pull();
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [pedido]);
 
