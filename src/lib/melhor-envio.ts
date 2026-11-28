@@ -2,6 +2,7 @@ import { CONTACT_EMAIL } from "@/lib/contact";
 import { getProduct, shipBoxFor } from "@/lib/products";
 import { selectCorreiosQuotes } from "@/lib/shipping-rules";
 import { FREE_SHIPPING_FROM } from "@/lib/utils";
+import { redactLog } from "@/lib/security";
 import type { CartLine } from "@/lib/cart-store";
 import { ORIGIN_CEP } from "@/lib/origin-cep";
 export type ShippingQuote = {
@@ -334,7 +335,7 @@ async function meFetch(path: string, init?: RequestInit) {
     data = text;
   }
   if (!response.ok) {
-    console.error("[melhor-envio]", path, response.status, text.slice(0, 800));
+    console.error("[melhor-envio]", path, response.status, redactLog(text));
   }
   return { ok: response.ok, status: response.status, data };
 }

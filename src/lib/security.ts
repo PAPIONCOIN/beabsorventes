@@ -63,14 +63,25 @@ export function hostAllowed(host: string) {
   return ALLOWED_HOSTS.has(name);
 }
 
-export async function clientRateKey(bucket: string) {
-  let ip = "local";
+export async function clientIp() {
   try {
     const { getRequest } = await import("@tanstack/react-start/server");
-    const forwarded = getRequest().headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
-    ip = (forwarded || getRequest().headers.get("x-real-ip") || "local").slice(0, 80);
+    const headers = getRequest().headers;
+    const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+    return (forwarded || headers.get("x-real-ip") || "local").slice(0, 80);
   } catch {
-    ip = "local";
+    return "local";
   }
-  return `${bucket}:${ip}`;
+}
+
+export async function clientRateKey(bucket: string) {
+  return `${bucket}:${await clientIp()}`;
+}
+
+export function redactLog(value: string) {
+  return value
+    .replace(/bearer\s+\S+/gi, "Bearer [redigido]")
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "[redigido]")
+    .replace(/(token|secret|password|senha|authorization)(["']?\s*[:=]\s*["']?)[^\s"',}]+/gi, "$1$2[redigido]")
+    .slice(0, 240);
 }

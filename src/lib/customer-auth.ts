@@ -6,6 +6,7 @@ import { digitsOnly } from "@/lib/utils";
 import { publicOrigin, rateLimit } from "@/lib/security";
 import { sendInboxMail } from "@/lib/send-mail";
 import { hexEqual, randomHex, scryptHash, scryptSalt, sha256Hex } from "@/lib/hmac";
+import { recordAccess } from "@/lib/access-log";
 
 export async function hashPassword(password: string) {
   const salt = await scryptSalt();
@@ -136,6 +137,7 @@ export const resetPasswordWithIdentity = createServerFn({ method: "POST" })
     const email = data.email.trim().toLowerCase();
     const limited = rateLimit(`reset-id:${email}`, 5, 30 * 60 * 1000);
     if (!limited.ok) {
+      await recordAccess({ action: "conta.reset", outcome: "bloqueio", actor: email });
       return { ok: false as const, message: limited.message };
     }
     const customer = await getCustomerByEmail(email).catch(() => null);
@@ -152,6 +154,7 @@ export const resetPasswordWithIdentity = createServerFn({ method: "POST" })
       storedPhone.length >= 10 &&
       phone.slice(-10) === storedPhone.slice(-10);
     if (!cpfOk || !phoneOk) {
+      await recordAccess({ action: "conta.reset", outcome: "falha", actor: email });
       return {
         ok: false as const,
         message: "Informe o CPF e o WhatsApp do cadastro.",
@@ -159,6 +162,7 @@ export const resetPasswordWithIdentity = createServerFn({ method: "POST" })
     }
     try {
       await setPasswordForEmail(email, data.password);
+      await recordAccess({ action: "conta.reset", outcome: "ok", actor: email });
       return { ok: true as const };
     } catch (error) {
       console.error("[auth] reset", error);

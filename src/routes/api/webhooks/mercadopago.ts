@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { mpSignatureValid } from "@/lib/mp-signature";
 import { sendOrderMail } from "@/lib/order-mail";
+import { redactLog } from "@/lib/security";
+import { recordAccess } from "@/lib/access-log";
 import { getOrder, sendPaidOrderToMelhorEnvio, updateOrderStatus } from "@/lib/shop-orders";
 
 type MpPayment = {
@@ -73,6 +75,7 @@ async function handleMercadoPago(request: Request) {
             dataId: String(paymentId),
           });
           if (!signed) {
+            await recordAccess({ action: "webhook.pagamento", outcome: "falha", actor: "mercadopago", detail: "assinatura" });
             return Response.json({ ok: false }, { status: 401 });
           }
         }
@@ -86,7 +89,7 @@ async function handleMercadoPago(request: Request) {
           if (response.status === 404) {
             return Response.json({ ok: true, ignored: true, reason: "payment_not_found" });
           }
-          console.error("[mp-webhook] payment", response.status, detail);
+          console.error("[mp-webhook] payment", response.status, redactLog(detail));
           return Response.json({ ok: false }, { status: 502 });
         }
         const payment = (await response.json()) as MpPayment;
@@ -122,11 +125,25 @@ async function handleMercadoPago(request: Request) {
         const expected = existing.totals?.total ?? 0;
         if (expected <= 0 || Math.abs(paidCents - expected) > 1) {
           console.error("[mp-webhook] amount mismatch", orderId, paidCents, expected);
+          await recordAccess({
+            action: "webhook.pagamento",
+            outcome: "falha",
+            actor: "mercadopago",
+            detail: `valor ${orderId}`,
+          });
           return Response.json({ ok: false, error: "amount_mismatch" }, { status: 409 });
         }
 
         const alreadyPaid = existing.status === "paid" || existing.status === "posted" || existing.status === "delivered";
         await updateOrderStatus(orderId, alreadyPaid ? existing?.status || "paid" : "paid");
+        if (!alreadyPaid) {
+          await recordAccess({
+            action: "webhook.pagamento",
+            outcome: "ok",
+            actor: existing.email,
+            detail: orderId,
+          });
+        }
 
         if (!alreadyPaid) {
           try {

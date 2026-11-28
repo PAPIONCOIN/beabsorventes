@@ -30,6 +30,7 @@ import {
 } from "@/lib/shop-orders";
 import { adminDeleteContactMessage, listContactMessages, type ContactMessage } from "@/lib/contact";
 import { diagnoseMelhorEnvio, testMelhorEnvioQuote } from "@/lib/shipping";
+import { listAccessLogs, type AccessLog } from "@/lib/access-log";
 
 export const Route = createFileRoute("/admin")({ component: Admin });
 
@@ -40,6 +41,19 @@ function formatDate(value: string) {
     dateStyle: "short",
     timeStyle: "short",
   });
+}
+
+function accessLabel(action: string) {
+  const labels: Record<string, string> = {
+    "admin.login": "Admin",
+    "admin.logout": "Saída da administração",
+    "conta.login": "Conta da cliente",
+    "conta.senha": "Troca de senha",
+    "conta.reset": "Redefinição de senha",
+    "webhook.pagamento": "Pagamento",
+    "webhook.rastreio": "Rastreio",
+  };
+  return labels[action] ?? action;
 }
 
 function sourceLabel(source: string) {
@@ -82,6 +96,7 @@ function Admin() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [orders, setOrders] = useState<ShopOrder[]>([]);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
+  const [logs, setLogs] = useState<AccessLog[]>([]);
   const [postgres, setPostgres] = useState<boolean | null>(null);
   const [melhor, setMelhor] = useState<{ ready: boolean; name: string; email: string } | null>(
     null,
@@ -113,6 +128,8 @@ function Admin() {
     if (purchases.ok) setOrders(purchases.orders);
     const inbox = await listContactMessages();
     if (inbox.ok) setMessages(inbox.messages);
+    const access = await listAccessLogs();
+    if (access.ok) setLogs(access.logs);
   }
 
   function startEdit(customer: Customer) {
@@ -305,6 +322,34 @@ function Admin() {
           Sair
         </Button>
       </div>
+
+      {logs.length > 0 ? (
+        <section className="mt-8">
+          <h2 className="font-display text-2xl italic">Acessos</h2>
+          <p className="mt-1 text-sm text-muted">
+            Entradas, senhas e avisos de pagamento. Sem senha e sem token.
+          </p>
+          <ul className="mt-4 divide-y divide-border rounded-xl border border-border bg-surface">
+            {logs.map((log) => (
+              <li key={log.id} className="px-4 py-3 text-sm">
+                <p>
+                  <span className="font-medium">{accessLabel(log.action)}</span>
+                  <span className={log.outcome === "ok" ? "text-muted" : "text-primary"}>
+                    {" "}
+                    · {log.outcome}
+                  </span>
+                </p>
+                <p className="mt-1 text-muted">
+                  {formatDate(log.createdAt)}
+                  {log.actor ? ` · ${log.actor}` : ""}
+                  {log.ip && log.ip !== "local" ? ` · ${log.ip}` : ""}
+                  {log.detail ? ` · ${log.detail}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {melhor ? (
         <div className="mt-6 rounded-xl border border-border bg-surface p-5 text-sm">

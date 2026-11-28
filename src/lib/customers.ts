@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getSql } from "@/lib/db";
 import { adminEmail, adminPassword, rateLimit, sessionCookie, sessionSecret } from "@/lib/security";
 import { hmacDigestEqual, hmacHex } from "@/lib/hmac";
+import { recordAccess } from "@/lib/access-log";
 
 const COOKIE = "bea_admin";
 
@@ -286,25 +287,32 @@ export const adminLogin = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
-    const limited = rateLimit(`admin:${data.email.trim().toLowerCase()}`);
-    if (!limited.ok) return { ok: false as const, message: limited.message };
+    const email = data.email.trim().toLowerCase();
+    const limited = rateLimit(`admin:${email}`);
+    if (!limited.ok) {
+      await recordAccess({ action: "admin.login", outcome: "bloqueio", actor: email, detail: "muitas tentativas" });
+      return { ok: false as const, message: limited.message };
+    }
     const password = expectedPassword();
     if (!password) {
       return { ok: false as const, message: "Senha da administração ainda não foi configurada." };
     }
-    const emailOk = await equal(data.email.trim().toLowerCase(), expectedEmail());
+    const emailOk = await equal(email, expectedEmail());
     const passwordOk = await equal(data.password, password);
     if (!emailOk || !passwordOk) {
+      await recordAccess({ action: "admin.login", outcome: "falha", actor: email });
       return { ok: false as const, message: "E-mail ou senha incorretos." };
     }
     const { setCookie } = await import("@tanstack/react-start/server");
     setCookie(COOKIE, await signedToken(), sessionCookie(60 * 60 * 24 * 7));
+    await recordAccess({ action: "admin.login", outcome: "ok", actor: email });
     return { ok: true as const };
   });
 
 export const adminLogout = createServerFn({ method: "POST" }).handler(async () => {
   const { setCookie } = await import("@tanstack/react-start/server");
   setCookie(COOKIE, "", sessionCookie(0));
+  await recordAccess({ action: "admin.logout", outcome: "ok", actor: "admin" });
   return { ok: true as const };
 });
 

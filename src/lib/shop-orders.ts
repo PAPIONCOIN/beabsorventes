@@ -11,6 +11,7 @@ import { digitsOnly } from "@/lib/utils";
 import { getPasswordHash, setPasswordForEmail, verifyPassword } from "@/lib/customer-auth";
 import { createMelhorEnvioShipment, fetchMelhorEnvioTracking, getMelhorEnvioAccount, listMelhorEnvioShipments, safeTrackingUrl, trackingLink } from "@/lib/melhor-envio";
 import { rateLimit, sessionCookie, sessionSecret } from "@/lib/security";
+import { recordAccess } from "@/lib/access-log";
 import { hexEqual, hmacHex } from "@/lib/hmac";
 
 const COOKIE = "bea_conta";
@@ -367,6 +368,7 @@ export const openAccount = createServerFn({ method: "POST" })
     const email = data.email.trim().toLowerCase();
     const limited = rateLimit(`login:${email}`, 10, 15 * 60 * 1000);
     if (!limited.ok) {
+      await recordAccess({ action: "conta.login", outcome: "bloqueio", actor: email, detail: "muitas tentativas" });
       return { ok: false as const, message: limited.message };
     }
     let customer: Customer | null = null;
@@ -400,6 +402,7 @@ export const openAccount = createServerFn({ method: "POST" })
         };
       }
       if (!(await verifyPassword(data.password, storedHash))) {
+        await recordAccess({ action: "conta.login", outcome: "falha", actor: email });
         return { ok: false as const, message: "E-mail ou senha incorretos." };
       }
     } else {
@@ -414,6 +417,7 @@ export const openAccount = createServerFn({ method: "POST" })
       const hasCep = digitsOnly(storedCep).length === 8;
       const identityOk = hasPhone && hasCep ? phoneOk && cepOk : hasPhone ? phoneOk : hasCep ? cepOk : false;
       if (!identityOk) {
+        await recordAccess({ action: "conta.login", outcome: "falha", actor: email, detail: "primeiro acesso" });
         return {
           ok: false as const,
           message: hasPhone && hasCep
@@ -428,6 +432,12 @@ export const openAccount = createServerFn({ method: "POST" })
       return { ok: false as const, message: "A loja ainda está configurando o acesso seguro." };
     }
     setCookie(COOKIE, await signedEmail(email), sessionCookie(60 * 60 * 24 * 14));
+    await recordAccess({
+      action: "conta.login",
+      outcome: "ok",
+      actor: email,
+      detail: storedHash ? "senha" : "primeiro acesso",
+    });
     return {
       ok: true as const,
       customer,
@@ -510,11 +520,13 @@ export const changeAccountPassword = createServerFn({ method: "POST" })
     const stored = await getPasswordHash(email);
     if (stored) {
       if (!data.current || !(await verifyPassword(data.current, stored))) {
+        await recordAccess({ action: "conta.senha", outcome: "falha", actor: email });
         return { ok: false as const, message: "A senha atual não confere." };
       }
     }
     try {
       await setPasswordForEmail(email, data.password);
+      await recordAccess({ action: "conta.senha", outcome: "ok", actor: email });
       return { ok: true as const };
     } catch (error) {
       console.error("[conta] password", error);

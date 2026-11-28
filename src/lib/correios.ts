@@ -1,6 +1,7 @@
 import { quoteProducts, type ShippingQuote } from "@/lib/melhor-envio";
 import type { CartLine } from "@/lib/cart-store";
 import { ORIGIN_CEP } from "@/lib/origin-cep";
+import { redactLog } from "@/lib/security";
 
 type TokenCache = { token: string; expiresAt: number };
 
@@ -75,7 +76,7 @@ async function correiosToken() {
     },
   );
   if (!response.ok) {
-    console.error("[correios] token", response.status, await response.text());
+    console.error("[correios] token", response.status, redactLog(await response.text()));
     return null;
   }
   const data = (await response.json()) as {

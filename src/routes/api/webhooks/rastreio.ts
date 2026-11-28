@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { hmacDigestEqual } from "@/lib/hmac";
+import { recordAccess } from "@/lib/access-log";
 import {
   notifyTracking,
   parseTrackingPayload,
@@ -37,6 +38,7 @@ export const Route = createFileRoute("/api/webhooks/rastreio")({
       POST: async ({ request }) => {
         const rawBody = await request.text();
         if (!(await authorized(request, rawBody))) {
+          await recordAccess({ action: "webhook.rastreio", outcome: "falha", actor: "rastreio", detail: "assinatura" });
           return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
         }
 

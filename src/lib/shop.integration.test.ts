@@ -33,6 +33,7 @@ import {
   rateLimit,
   sessionCookie,
   sessionSecret,
+  redactLog,
 } from "./security.ts";
 import { ORIGIN_CEP, ORIGIN_CEP_LABEL } from "./origin-cep.ts";
 import {
@@ -285,6 +286,15 @@ describe("segurança da loja", () => {
     if (!blocked.ok) {
       assert.match(blocked.message, /tentativas/i);
     }
+  });
+
+  it("não deixa senha nem token nos logs", () => {
+    const raw = "Authorization: Bearer eyJabcdefghij.def.ghi senha=super-secreta token=segredo-longo";
+    const clean = redactLog(raw);
+    assert.equal(clean.includes("eyJabcdefghij"), false);
+    assert.equal(clean.includes("super-secreta"), false);
+    assert.equal(clean.includes("segredo-longo"), false);
+    assert.match(clean, /\[redigido\]/);
   });
 
   it("módulos da loja não importam node:crypto no cliente", () => {
