@@ -10,7 +10,7 @@ import {
 import { digitsOnly } from "@/lib/utils";
 import { getPasswordHash, setPasswordForEmail, verifyPassword } from "@/lib/customer-auth";
 import { createMelhorEnvioShipment, fetchMelhorEnvioTracking, getMelhorEnvioAccount, listMelhorEnvioShipments, safeTrackingUrl, trackingLink } from "@/lib/melhor-envio";
-import { rateLimit, sessionCookie, sessionSecret } from "@/lib/security";
+import { sharedRateLimit, sessionCookie, sessionSecret } from "@/lib/security";
 import { recordAccess } from "@/lib/access-log";
 import { hexEqual, hmacHex } from "@/lib/hmac";
 
@@ -366,7 +366,7 @@ export const openAccount = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const email = data.email.trim().toLowerCase();
-    const limited = rateLimit(`login:${email}`, 10, 15 * 60 * 1000);
+    const limited = await sharedRateLimit(`login:${email}`, 10, 15 * 60 * 1000);
     if (!limited.ok) {
       await recordAccess({ action: "conta.login", outcome: "bloqueio", actor: email, detail: "muitas tentativas" });
       return { ok: false as const, message: limited.message };
@@ -571,6 +571,8 @@ export const adminDeleteOrder = createServerFn({ method: "POST" })
 
 export async function sendPaidOrderToMelhorEnvio(orderId: string, extraDocument = "") {
   try {
+    const { ensureCatalog } = await import("@/lib/catalog");
+    await ensureCatalog();
     const sql = await ensureOrdersTable();
     const rows = await sql<Parameters<typeof mapOrder>[0]>`
       select * from orders where order_id = ${orderId} limit 1
@@ -753,7 +755,7 @@ export const lookupPublicTracking = createServerFn({ method: "POST" })
     if (!email) {
       return { ok: false as const, message: "Informe o e-mail da compra." };
     }
-    const limited = rateLimit(`track:${email}`, 12, 15 * 60 * 1000);
+    const limited = await sharedRateLimit(`track:${email}`, 12, 15 * 60 * 1000);
     if (!limited.ok) {
       return { ok: false as const, message: limited.message };
     }

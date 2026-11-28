@@ -11,7 +11,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { FAQS, PRODUCTS, featuredProducts } from "@/lib/products";
+import { FAQS, allProducts, featuredProducts } from "@/lib/products";
 import { formatBRL } from "@/lib/utils";
 import { useShopSession } from "@/lib/use-shop-session";
 
@@ -19,8 +19,8 @@ export const Route = createFileRoute("/")({ component: Home });
 
 function Home() {
   const featured = featuredProducts().filter((p) => p.category !== "kit");
-  const kit = PRODUCTS.find((p) => p.slug === "kit-4");
-  const pads = PRODUCTS.filter((p) => p.category === "pad");
+  const kit = allProducts().find((p) => p.slug === "kit-4");
+  const pads = allProducts().filter((p) => p.category === "pad");
   const session = useShopSession();
 
   return (

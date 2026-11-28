@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getSql } from "@/lib/db";
 import { sendInboxMail } from "@/lib/send-mail";
-import { clientRateKey, rateLimit } from "@/lib/security";
+import { clientRateKey, sharedRateLimit } from "@/lib/security";
 
 export const CONTACT_EMAIL = "beabsorventes@gmail.com";
 export const CONTACT_PHONE_DISPLAY = "+55 11 99589-5103";
@@ -82,11 +82,11 @@ export const sendContactMessage = createServerFn({ method: "POST" })
   .validator(contactSchema)
   .handler(async ({ data }) => {
     const email = data.email.toLowerCase();
-    const limited = rateLimit(`contact:${email}`, 6, 60 * 60 * 1000);
+    const limited = await sharedRateLimit(`contact:${email}`, 6, 60 * 60 * 1000);
     if (!limited.ok) {
       return { ok: false as const, mailed: false, message: limited.message };
     }
-    const byIp = rateLimit(await clientRateKey("contact"), 12, 60 * 60 * 1000);
+    const byIp = await sharedRateLimit(await clientRateKey("contact"), 12, 60 * 60 * 1000);
     if (!byIp.ok) {
       return { ok: false as const, mailed: false, message: byIp.message };
     }

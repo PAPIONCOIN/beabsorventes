@@ -58,6 +58,43 @@ export function rateLimit(key: string, limit = 8, windowMs = 15 * 60 * 1000) {
   return { ok: true as const };
 }
 
+let rateTableReady = false;
+
+export async function sharedRateLimit(key: string, limit = 8, windowMs = 15 * 60 * 1000) {
+  const safeKey = key.slice(0, 160);
+  try {
+    const { getSql } = await import("@/lib/db");
+    const sql = await getSql();
+    if (!rateTableReady) {
+      await sql`
+        create table if not exists rate_limits (
+          key text primary key,
+          count integer not null,
+          until_ms bigint not null
+        )
+      `;
+      rateTableReady = true;
+    }
+    const now = Date.now();
+    const until = now + windowMs;
+    const rows = await sql<{ count: number }>`
+      insert into rate_limits (key, count, until_ms)
+      values (${safeKey}, 1, ${until})
+      on conflict (key) do update set
+        count = case when rate_limits.until_ms < ${now} then 1 else rate_limits.count + 1 end,
+        until_ms = case when rate_limits.until_ms < ${now} then ${until} else rate_limits.until_ms end
+      returning count
+    `;
+    if (Number(rows[0]?.count ?? 1) > limit) {
+      return { ok: false as const, message: "Muitas tentativas. Espere alguns minutos." };
+    }
+    return { ok: true as const };
+  } catch (error) {
+    console.error("[rate]", error instanceof Error ? error.message : "falha");
+    return rateLimit(safeKey, limit, windowMs);
+  }
+}
+
 export function hostAllowed(host: string) {
   const name = host.split(":")[0]?.toLowerCase() ?? "";
   return ALLOWED_HOSTS.has(name);

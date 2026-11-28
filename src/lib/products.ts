@@ -258,32 +258,40 @@ const FLOW_LABELS: Record<FlowId, string> = {
   diario: "Uso diário",
 };
 
+let liveProducts: Product[] | null = null;
+
+export function setLiveProducts(products: Product[] | null) {
+  liveProducts = products;
+}
+
+export function allProducts() {
+  return liveProducts ?? PRODUCTS;
+}
+
 export function flowLabel(flow: FlowId) {
   return FLOW_LABELS[flow];
 }
 
 export function getProduct(slug: string) {
-  return PRODUCTS.find((p) => p.slug === slug);
+  return allProducts().find((p) => p.slug === slug);
 }
 
 export function featuredProducts() {
-  return PRODUCTS.filter((p) => p.featured);
+  return allProducts().filter((p) => p.featured);
 }
 
 export function productsByCategory(category: Category | "all") {
-  if (category === "all") return PRODUCTS;
-  return PRODUCTS.filter((p) => p.category === category);
+  const products = allProducts();
+  if (category === "all") return products;
+  return products.filter((p) => p.category === category);
 }
 
 export function relatedProducts(slug: string, limit = 3) {
+  const products = allProducts();
   const current = getProduct(slug);
-  if (!current) return PRODUCTS.filter((p) => p.slug !== slug).slice(0, limit);
-  const same = PRODUCTS.filter(
-    (p) => p.slug !== slug && p.category === current.category,
-  );
-  const rest = PRODUCTS.filter(
-    (p) => p.slug !== slug && p.category !== current.category,
-  );
+  if (!current) return products.filter((p) => p.slug !== slug).slice(0, limit);
+  const same = products.filter((p) => p.slug !== slug && p.category === current.category);
+  const rest = products.filter((p) => p.slug !== slug && p.category !== current.category);
   return [...same, ...rest].slice(0, limit);
 }
 

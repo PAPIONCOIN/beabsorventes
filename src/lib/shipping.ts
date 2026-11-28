@@ -8,7 +8,7 @@ import {
   type ShippingQuote,
 } from "@/lib/melhor-envio";
 import { FREE_SHIPPING_FROM } from "@/lib/utils";
-import { clientRateKey, rateLimit } from "@/lib/security";
+import { clientRateKey, sharedRateLimit } from "@/lib/security";
 import { selectCorreiosQuotes } from "@/lib/shipping-rules";
 import { tableShippingQuotes } from "@/lib/shipping-table";
 
@@ -58,7 +58,9 @@ export const quoteShipping = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
-    const limited = rateLimit(await clientRateKey("quote"), 30, 10 * 60 * 1000);
+    const { ensureCatalog } = await import("@/lib/catalog");
+    await ensureCatalog();
+    const limited = await sharedRateLimit(await clientRateKey("quote"), 30, 10 * 60 * 1000);
     if (!limited.ok) {
       return { ready: false, source: "tabela" as const, meError: "", quotes: [] as QuotedShipping[] };
     }

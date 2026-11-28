@@ -1,6 +1,6 @@
 import { recordAccess } from "@/lib/access-log";
 import { sendOrderMail } from "@/lib/order-mail";
-import { redactLog, rateLimit } from "@/lib/security";
+import { redactLog, sharedRateLimit } from "@/lib/security";
 import { getOrder, sendPaidOrderToMelhorEnvio, updateOrderStatus } from "@/lib/shop-orders";
 
 export type MpPayment = {
@@ -111,7 +111,7 @@ export async function settleMercadoPagoPayment(payment: MpPayment) {
 }
 
 export async function confirmPendingOrder(orderId: string) {
-  const limited = rateLimit(`mp-sync:${orderId}`, 6, 10 * 60 * 1000);
+  const limited = await sharedRateLimit(`mp-sync:${orderId}`, 6, 10 * 60 * 1000);
   if (!limited.ok) return;
   const token = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
   if (!token) return;

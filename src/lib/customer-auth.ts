@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getSql } from "@/lib/db";
 import { getCustomerByEmail } from "@/lib/customers";
 import { digitsOnly } from "@/lib/utils";
-import { publicOrigin, rateLimit } from "@/lib/security";
+import { publicOrigin, sharedRateLimit } from "@/lib/security";
 import { sendInboxMail } from "@/lib/send-mail";
 import { hexEqual, randomHex, scryptHash, scryptSalt, sha256Hex } from "@/lib/hmac";
 import { recordAccess } from "@/lib/access-log";
@@ -63,7 +63,7 @@ export const requestPasswordReset = createServerFn({ method: "POST" })
   .validator(z.object({ email: z.string().trim().email() }))
   .handler(async ({ data }) => {
     const email = data.email.trim().toLowerCase();
-    const limited = rateLimit(`reset:${email}`, 5, 30 * 60 * 1000);
+    const limited = await sharedRateLimit(`reset:${email}`, 5, 30 * 60 * 1000);
     if (!limited.ok) return { ok: true as const };
     const customer = await getCustomerByEmail(email).catch(() => null);
     if (!customer) {
@@ -135,7 +135,7 @@ export const resetPasswordWithIdentity = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const email = data.email.trim().toLowerCase();
-    const limited = rateLimit(`reset-id:${email}`, 5, 30 * 60 * 1000);
+    const limited = await sharedRateLimit(`reset-id:${email}`, 5, 30 * 60 * 1000);
     if (!limited.ok) {
       await recordAccess({ action: "conta.reset", outcome: "bloqueio", actor: email });
       return { ok: false as const, message: limited.message };

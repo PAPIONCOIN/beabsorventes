@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getSql } from "@/lib/db";
-import { adminEmail, adminPassword, rateLimit, sessionCookie, sessionSecret } from "@/lib/security";
+import { adminEmail, adminPassword, sharedRateLimit, sessionCookie, sessionSecret } from "@/lib/security";
 import { hmacDigestEqual, hmacHex } from "@/lib/hmac";
 import { recordAccess } from "@/lib/access-log";
 
@@ -241,7 +241,7 @@ export const registerCustomer = createServerFn({ method: "POST" })
   .validator(customerSchema)
   .handler(async ({ data }) => {
     const email = data.email.trim().toLowerCase();
-    const limited = rateLimit(`register:${email}`, 8, 60 * 60 * 1000);
+    const limited = await sharedRateLimit(`register:${email}`, 8, 60 * 60 * 1000);
     if (!limited.ok) {
       return { ok: false as const, customer: null, message: limited.message };
     }
@@ -288,7 +288,7 @@ export const adminLogin = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const email = data.email.trim().toLowerCase();
-    const limited = rateLimit(`admin:${email}`);
+    const limited = await sharedRateLimit(`admin:${email}`);
     if (!limited.ok) {
       await recordAccess({ action: "admin.login", outcome: "bloqueio", actor: email, detail: "muitas tentativas" });
       return { ok: false as const, message: limited.message };

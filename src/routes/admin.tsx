@@ -31,6 +31,7 @@ import {
 import { adminDeleteContactMessage, listContactMessages, type ContactMessage } from "@/lib/contact";
 import { diagnoseMelhorEnvio, testMelhorEnvioQuote } from "@/lib/shipping";
 import { listAccessLogs, type AccessLog } from "@/lib/access-log";
+import { ProductEditor } from "@/components/admin/product-editor";
 
 export const Route = createFileRoute("/admin")({ component: Admin });
 
@@ -322,6 +323,8 @@ function Admin() {
           Sair
         </Button>
       </div>
+
+      <ProductEditor />
 
       {logs.length > 0 ? (
         <section className="mt-8">

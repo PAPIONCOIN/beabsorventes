@@ -9,10 +9,21 @@ import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { SiteShell } from "@/components/layout/site-shell";
 import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
+import { setLiveProducts, type Product } from "@/lib/products";
 
 const APP_NAME = "Beabsorventes";
 
 export const Route = createRootRoute({
+  beforeLoad: async () => {
+    try {
+      const { ensureCatalog } = await import("@/lib/catalog");
+      const catalog = await ensureCatalog();
+      setLiveProducts(catalog);
+      return { catalog };
+    } catch {
+      return { catalog: null as Product[] | null };
+    }
+  },
   notFoundComponent: () => (
     <div className="mx-auto max-w-lg px-4 py-20 text-center">
       <h1 className="font-display text-3xl italic">Página não encontrada</h1>
@@ -53,7 +64,13 @@ export const Route = createRootRoute({
       },
     ],
   }),
-  component: () => (
+  component: Root,
+});
+
+function Root() {
+  const { catalog } = Route.useRouteContext();
+  if (catalog) setLiveProducts(catalog);
+  return (
     <html lang="pt-BR" className="antialiased" suppressHydrationWarning>
       <head>
         <HeadContent />
@@ -69,5 +86,5 @@ export const Route = createRootRoute({
         <Scripts />
       </body>
     </html>
-  ),
-});
+  );
+}

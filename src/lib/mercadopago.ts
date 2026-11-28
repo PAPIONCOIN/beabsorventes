@@ -5,7 +5,7 @@ import { upsertCustomer } from "@/lib/customers";
 import { shippingPayable } from "@/lib/melhor-envio";
 import { sendOrderMail } from "@/lib/order-mail";
 import { getProduct, PRINTS, type PrintId, type SizeId } from "@/lib/products";
-import { clientRateKey, publicOrigin, rateLimit } from "@/lib/security";
+import { clientRateKey, publicOrigin, sharedRateLimit } from "@/lib/security";
 import { fetchShippingQuotes } from "@/lib/shipping";
 import { persistOrder, updateOrderStatus } from "@/lib/shop-orders";
 import { isValidCpf } from "@/lib/utils";
@@ -171,7 +171,9 @@ export const getMercadoPagoStatus = createServerFn({ method: "GET" }).handler(
 export const createMpCheckout = createServerFn({ method: "POST" })
   .validator(checkoutSchema)
   .handler(async ({ data }) => {
-    const limited = rateLimit(`checkout:${data.email.trim().toLowerCase()}`, 8, 15 * 60 * 1000);
+    const { ensureCatalog } = await import("@/lib/catalog");
+    await ensureCatalog();
+    const limited = await sharedRateLimit(`checkout:${data.email.trim().toLowerCase()}`, 8, 15 * 60 * 1000);
     if (!limited.ok) {
       return {
         ok: false as const,
@@ -182,7 +184,7 @@ export const createMpCheckout = createServerFn({ method: "POST" })
         message: limited.message,
       };
     }
-    const byIp = rateLimit(await clientRateKey("checkout"), 20, 15 * 60 * 1000);
+    const byIp = await sharedRateLimit(await clientRateKey("checkout"), 20, 15 * 60 * 1000);
     if (!byIp.ok) {
       return {
         ok: false as const,

@@ -1,12 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CycleQuiz } from "@/components/quiz/cycle-quiz";
-import { PRODUCTS, flowLabel } from "@/lib/products";
+import { allProducts, flowLabel } from "@/lib/products";
 import { formatBRL } from "@/lib/utils";
 
 export const Route = createFileRoute("/guia")({ component: Guia });
 
 function Guia() {
-  const pads = PRODUCTS.filter((p) => p.category === "pad");
+  const pads = allProducts().filter((p) => p.category === "pad");
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
