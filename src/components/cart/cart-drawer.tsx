@@ -133,7 +133,7 @@ export function CartDrawer() {
             </div>
           ) : null}
           <p className="mt-2 text-xs text-muted">
-            Frete cotado pelo CEP antes de pagar. Grátis acima de {formatBRL(FREE_SHIPPING_FROM)}.
+            Frete cotado pelo CEP antes de pagar. PAC e SEDEX, grátis acima de {formatBRL(FREE_SHIPPING_FROM)}.
             PIX com 5% de desconto.
           </p>
           <Button asChild className="mt-4 w-full" disabled={lines.length === 0}>

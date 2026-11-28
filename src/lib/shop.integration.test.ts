@@ -42,6 +42,7 @@ import {
   lineKey,
   sanitizeLines,
 } from "./cart-store.ts";
+import { selectCorreiosQuotes } from "./shipping-rules.ts";
 import { tableShippingQuotes } from "./shipping-table.ts";
 import {
   hexEqual,
@@ -193,6 +194,18 @@ describe("tabela de frete", () => {
     assert.equal(praia[1]?.priceCents, 2990);
     const norte = tableShippingQuotes("69000000");
     assert.ok((norte[0]?.priceCents ?? 0) > (praia[0]?.priceCents ?? 0));
+    const filtered = selectCorreiosQuotes([
+      { name: ".Package", priceCents: 1500 },
+      { name: "SEDEX", priceCents: 4200 },
+      { name: "PAC", priceCents: 2800 },
+      { name: "PAC", priceCents: 3100 },
+      { name: "Mini Envios", priceCents: 900 },
+    ]);
+    assert.deepEqual(
+      filtered.map((quote) => quote.name),
+      ["PAC", "SEDEX"],
+    );
+    assert.equal(filtered[0]?.priceCents, 2800);
   });
 });
 

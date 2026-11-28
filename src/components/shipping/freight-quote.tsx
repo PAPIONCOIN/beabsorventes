@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { quoteShipping, type QuotedShipping } from "@/lib/shipping";
 import { ORIGIN_CEP_LABEL, readSavedCep, saveCep } from "@/lib/origin-cep";
-import { digitsOnly, formatBRL, formatCep } from "@/lib/utils";
+import { digitsOnly, formatBRL, formatCep, FREE_SHIPPING_FROM } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,7 +21,6 @@ export function FreightQuote({
   const [quotes, setQuotes] = useState<QuotedShipping[]>([]);
   const [picked, setPicked] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [fromMe, setFromMe] = useState(false);
   const [meError, setMeError] = useState("");
 
   const itemKey = items.map((item) => `${item.slug}:${item.qty}:${item.size}`).join("|");
@@ -43,7 +42,6 @@ export function FreightQuote({
     try {
       const result = await quoteShipping({ data: { cep: cepDigits, items } });
       setQuotes(result.quotes);
-      setFromMe(result.ready);
       setMeError("meError" in result && result.meError ? result.meError : "");
       setPicked(result.quotes[0]?.serviceId ?? null);
       onQuoted?.(cepDigits, result.quotes);
@@ -53,7 +51,6 @@ export function FreightQuote({
     } catch {
       setQuotes([]);
       setPicked(null);
-      setFromMe(false);
       setMeError("");
       setError("Não foi possível cotar agora. Tente de novo.");
     } finally {
@@ -65,8 +62,7 @@ export function FreightQuote({
     <div className="rounded-xl border border-border bg-surface p-4">
       <p className="text-sm font-medium">Calcular frete</p>
       <p className="mt-1 text-xs text-muted">
-        Postagem saindo de {ORIGIN_CEP_LABEL}
-        {fromMe ? ", com valores do Melhor Envio" : ", PAC e SEDEX"}
+        Postagem saindo de {ORIGIN_CEP_LABEL}. PAC e SEDEX. Grátis acima de {formatBRL(FREE_SHIPPING_FROM)}.
       </p>
       {meError ? (
         <p className="mt-2 text-xs text-primary">
@@ -141,7 +137,7 @@ export function FreightQuote({
                       {quote.company} {quote.name}
                     </span>
                     <span className={active ? "text-bg/80" : "text-muted"}>
-                      até {quote.days} dia{quote.days === 1 ? "" : "s"} úteis
+                      até {quote.days} dia{quote.days === 1 ? "" : "s"} úteis após a confecção
                     </span>
                   </span>
                   <span className="shrink-0 tabular-nums">

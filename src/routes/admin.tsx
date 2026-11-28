@@ -15,7 +15,7 @@ import {
   registerCustomer,
   type Customer,
 } from "@/lib/customers";
-import { formatCep, formatCpf, formatPhone, formatBRL } from "@/lib/utils";
+import { formatCep, formatCpf, formatPhone, formatBRL, FREE_SHIPPING_FROM } from "@/lib/utils";
 import { ORIGIN_CEP_LABEL } from "@/lib/origin-cep";
 import {
   adminSendToMelhorEnvio,
@@ -308,11 +308,14 @@ function Admin() {
 
       {melhor ? (
         <div className="mt-6 rounded-xl border border-border bg-surface p-5 text-sm">
-          <p className="font-medium">Sistema de frete</p>
-          <p className="mt-2 text-muted">
-            Origem {ORIGIN_CEP_LABEL} · Praia Grande/SP · cotação e etiqueta pelo
-            Melhor Envio. Webhook de rastreio: /api/webhooks/rastreio
-          </p>
+          <p className="font-medium">Regras de frete</p>
+          <ul className="mt-2 space-y-1 text-muted">
+            <li>Origem {ORIGIN_CEP_LABEL}, Praia Grande/SP.</li>
+            <li>Somente Correios PAC e SEDEX. Outras transportadoras não aparecem no checkout.</li>
+            <li>Grátis acima de {formatBRL(FREE_SHIPPING_FROM)} no valor das peças, antes do desconto do PIX.</li>
+            <li>Abaixo disso, vale a cotação do Melhor Envio. Se ela falhar, entra a tabela PAC/SEDEX.</li>
+            <li>O prazo dos Correios começa depois dos 5 dias de confecção.</li>
+          </ul>
           <p className={`mt-2 ${melhor.ready ? "text-muted" : "text-primary"}`}>
             {melhor.ready
               ? `Melhor Envio ligado${melhor.email ? ` · ${melhor.email}` : ""}.`

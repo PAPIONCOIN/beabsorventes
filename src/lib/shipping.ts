@@ -8,6 +8,7 @@ import {
   type ShippingQuote,
 } from "@/lib/melhor-envio";
 import { FREE_SHIPPING_FROM } from "@/lib/utils";
+import { selectCorreiosQuotes } from "@/lib/shipping-rules";
 import { tableShippingQuotes } from "@/lib/shipping-table";
 
 export { tableShippingQuotes };
@@ -28,9 +29,10 @@ export async function fetchShippingQuotes(
   const dest = cep.replace(/\D/g, "").slice(0, 8);
   try {
     const melhor = await fetchMelhorEnvioQuoteResult(dest, items);
-    if (melhor.quotes.length > 0) return { ready: true, quotes: melhor.quotes };
+    const quotes = selectCorreiosQuotes(melhor.quotes);
+    if (quotes.length > 0) return { ready: true, quotes };
     if (melhor.message) {
-      const fallback = tableShippingQuotes(dest);
+      const fallback = selectCorreiosQuotes(tableShippingQuotes(dest));
       return { ready: false, quotes: fallback, meError: melhor.message };
     }
   } catch (error) {
@@ -38,13 +40,13 @@ export async function fetchShippingQuotes(
   }
 
   try {
-    const correios = await fetchCorreiosQuotes(dest, items);
+    const correios = selectCorreiosQuotes(await fetchCorreiosQuotes(dest, items));
     if (correios.length > 0) return { ready: false, quotes: correios };
   } catch (error) {
     console.error("[shipping] correios", error);
   }
 
-  return { ready: false, quotes: tableShippingQuotes(dest) };
+  return { ready: false, quotes: selectCorreiosQuotes(tableShippingQuotes(dest)) };
 }
 
 export const quoteShipping = createServerFn({ method: "POST" })

@@ -1,5 +1,6 @@
 import { CONTACT_EMAIL } from "@/lib/contact";
 import { getProduct, shipBoxFor } from "@/lib/products";
+import { selectCorreiosQuotes } from "@/lib/shipping-rules";
 import { FREE_SHIPPING_FROM } from "@/lib/utils";
 import type { CartLine } from "@/lib/cart-store";
 import { ORIGIN_CEP } from "@/lib/origin-cep";
@@ -124,7 +125,7 @@ function parseQuotes(data: unknown): ShippingQuote[] {
     });
   }
   quotes.sort((a, b) => a.priceCents - b.priceCents);
-  return quotes.slice(0, 6);
+  return selectCorreiosQuotes(quotes);
 }
 
 async function destinationPlace(cep: string) {

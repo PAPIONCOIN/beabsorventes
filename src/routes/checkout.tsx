@@ -245,8 +245,8 @@ function Checkout() {
         <fieldset>
           <legend className="text-sm font-medium">Frete</legend>
           <p className="mt-1 text-xs text-muted">
-            Postagem saindo de {ORIGIN_CEP_LABEL}, com valores do Melhor Envio.
-            Frete grátis acima de {formatBRL(FREE_SHIPPING_FROM)}.
+            Postagem saindo de {ORIGIN_CEP_LABEL}, Praia Grande/SP. Somente PAC e SEDEX.
+            Frete grátis acima de {formatBRL(FREE_SHIPPING_FROM)}. O prazo começa depois dos 5 dias de confecção.
           </p>
           <div className="mt-3 space-y-2">
             {quoting ? (
@@ -273,7 +273,7 @@ function Checkout() {
                       {quote.company} {quote.name}
                     </span>
                     <span className={active ? "text-bg/80" : "text-muted"}>
-                      {quote.days} dia{quote.days === 1 ? "" : "s"} úteis
+                      {quote.days} dia{quote.days === 1 ? "" : "s"} úteis após a confecção
                     </span>
                   </span>
                   <span className="shrink-0 tabular-nums">
