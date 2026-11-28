@@ -42,8 +42,8 @@ describe("navegador: compra e frete", () => {
       0,
       pageErrors.join("\n"),
     );
-    const mark = page.getByText("SITE EM TESTE").first();
-    await mark.waitFor({ timeout: 5000 });
+    await page.getByText("SITE EM TESTE").waitFor({ state: "hidden", timeout: 3000 }).catch(() => {});
+    assert.equal(await page.getByText("SITE EM TESTE").count(), 0);
   });
 
   it("adiciona peça na sacola e cota o CEP", async () => {

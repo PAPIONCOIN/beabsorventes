@@ -40,18 +40,18 @@ async function get(path) {
 describe("HTTP da loja", () => {
   before(ensureShop);
 
-  it("abre a home com a marca e o aviso de teste", async () => {
+  it("abre a home com a marca da loja", async () => {
     const page = await get("/");
     assert.equal(page.status, 200);
     assert.match(page.text, /beabsorventes/i);
-    assert.match(page.text, /SITE EM TESTE/);
+    assert.doesNotMatch(page.text, /SITE EM TESTE/);
   });
 
   it("lista a loja e a ficha de um produto", async () => {
     const loja = await get("/loja");
     assert.equal(loja.status, 200);
     assert.match(loja.text, /Ciclo Mini|Kit 4/i);
-    assert.match(loja.text, /SITE EM TESTE/);
+    assert.doesNotMatch(loja.text, /SITE EM TESTE/);
     const produto = await get("/produto/ciclo-mini");
     assert.equal(produto.status, 200);
     assert.match(produto.text, /Ciclo Mini/);
@@ -76,7 +76,7 @@ describe("HTTP da loja", () => {
     for (const path of ["/guia", "/sobre", "/cuidados", "/privacidade", "/conta/recuperar"]) {
       const page = await get(path);
       assert.equal(page.status, 200, path);
-      assert.match(page.text, /SITE EM TESTE/);
+      assert.doesNotMatch(page.text, /SITE EM TESTE/);
     }
   });
 
