@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { BrandMark } from "@/components/logo";
 import { useCartStore } from "@/lib/cart-store";
-import { readLastOrder } from "@/lib/orders";
+import { readLastOrder, type LastOrder } from "@/lib/orders";
+import { getOrderPaymentState } from "@/lib/shop-orders";
 import { formatBRL } from "@/lib/utils";
 
 export const Route = createFileRoute("/pedido")({
@@ -21,34 +22,74 @@ export const Route = createFileRoute("/pedido")({
   component: Pedido,
 });
 
+type RemoteState = "loading" | "paid" | "pending" | "cancelled" | "missing" | "unknown";
+
 function Pedido() {
-  const { status, collection_status, pedido } = Route.useSearch();
-  const order = typeof window === "undefined" ? null : readLastOrder();
+  const { pedido } = Route.useSearch();
   const clear = useCartStore((s) => s.clear);
-  const paid =
-    collection_status === "approved" ||
-    (status === "success" && Boolean(order || pedido));
-  const pending = collection_status === "pending" || status === "pending";
-  const demo = status === "demo";
+  const [order, setOrder] = useState<LastOrder | null>(null);
+  const [remote, setRemote] = useState<RemoteState>("loading");
 
   useEffect(() => {
-    if (paid || demo) clear();
-  }, [paid, demo, clear]);
+    const stored = readLastOrder();
+    const orderId = (pedido || stored?.orderId || "").trim();
+    const local =
+      stored && (!pedido || stored.orderId.toUpperCase() === pedido.toUpperCase()) ? stored : null;
+    setOrder(local);
+    if (!orderId) {
+      setRemote("missing");
+      return;
+    }
+    let cancelled = false;
+    getOrderPaymentState({ data: { orderId } })
+      .then((result) => {
+        if (cancelled) return;
+        if (!result.ok) {
+          setRemote("missing");
+          return;
+        }
+        if (result.status === "paid" || result.status === "posted" || result.status === "delivered") {
+          setRemote("paid");
+          return;
+        }
+        if (result.status === "cancelled" || result.status === "canceled") {
+          setRemote("cancelled");
+          return;
+        }
+        setRemote("pending");
+      })
+      .catch(() => {
+        if (!cancelled) setRemote("unknown");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pedido]);
 
-  const title = demo
-    ? "Pedido registrado"
-    : pending
-      ? "Pagamento em análise"
-      : paid
-        ? "Obrigada"
-        : "Pedido";
-  const copy = demo
-    ? "O Mercado Pago ainda não está ligado nesta hospedagem. Registramos o pedido para conferir o fluxo."
-    : pending
-      ? "Assim que o pagamento confirmar, o pedido entra em confecção. O tempo de confecção é de 5 dias."
-      : paid
-        ? "Enviamos um e-mail com o resumo. O tempo de confecção é de 5 dias."
-        : "Se você acabou de pagar, o comprovante chega no e-mail em instantes.";
+  useEffect(() => {
+    if (remote === "paid") clear();
+  }, [remote, clear]);
+
+  const title =
+    remote === "paid"
+      ? "Obrigada"
+      : remote === "pending"
+        ? "Pagamento em análise"
+        : remote === "cancelled"
+          ? "Pagamento não confirmado"
+          : remote === "loading" || remote === "unknown"
+            ? "Confirmando"
+            : "Pedido";
+  const copy =
+    remote === "paid"
+      ? "Pagamento confirmado. O tempo de confecção é de 5 dias."
+      : remote === "pending"
+        ? "Assim que o pagamento confirmar, o pedido entra em confecção. O tempo de confecção é de 5 dias."
+        : remote === "cancelled"
+          ? "Este pagamento não foi aprovado. Se o valor saiu da conta, ele volta automaticamente."
+          : remote === "loading" || remote === "unknown"
+            ? "Estamos conferindo o pagamento. A compra só fica confirmada depois que o Mercado Pago aprova."
+            : "Se você acabou de pagar, aguarde a confirmação. O comprovante não depende só do endereço desta página.";
 
   return (
     <div className="mx-auto max-w-lg px-4 py-16 text-center sm:px-6">

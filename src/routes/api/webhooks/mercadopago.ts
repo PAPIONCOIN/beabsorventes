@@ -60,7 +60,9 @@ async function handleMercadoPago(request: Request) {
           return Response.json({ ok: false }, { status: 503 });
         }
         const paymentId = await paymentIdFrom(request);
-        if (!paymentId) return Response.json({ ok: true, ignored: true });
+        if (!paymentId || !/^\d{1,20}$/.test(String(paymentId))) {
+          return Response.json({ ok: true, ignored: true });
+        }
 
         const response = await fetch(
           `https://api.mercadopago.com/v1/payments/${paymentId}`,
@@ -76,9 +78,6 @@ async function handleMercadoPago(request: Request) {
         }
         const payment = (await response.json()) as MpPayment;
         const orderId = payment.external_reference || payment.metadata?.orderId || "";
-        if (payment.status !== "approved") {
-          return Response.json({ ok: true, status: payment.status });
-        }
         if (!orderId) {
           return Response.json({ ok: true, ignored: true });
         }
@@ -89,9 +88,26 @@ async function handleMercadoPago(request: Request) {
           return Response.json({ ok: true, ignored: true, reason: "unknown_order" });
         }
 
+        if (payment.status !== "approved") {
+          const rejected =
+            payment.status === "rejected" ||
+            payment.status === "cancelled" ||
+            payment.status === "canceled";
+          const reversed = payment.status === "refunded" || payment.status === "charged_back";
+          if (rejected && (existing.status === "pending" || existing.status === "demo")) {
+            await updateOrderStatus(existing.orderId, "cancelled");
+          } else if (
+            reversed &&
+            (existing.status === "pending" || existing.status === "paid" || existing.status === "demo")
+          ) {
+            await updateOrderStatus(existing.orderId, "cancelled");
+          }
+          return Response.json({ ok: true, status: payment.status });
+        }
+
         const paidCents = Math.round((payment.transaction_amount ?? 0) * 100);
         const expected = existing.totals?.total ?? 0;
-        if (expected > 0 && Math.abs(paidCents - expected) > 100) {
+        if (expected <= 0 || Math.abs(paidCents - expected) > 1) {
           console.error("[mp-webhook] amount mismatch", orderId, paidCents, expected);
           return Response.json({ ok: false, error: "amount_mismatch" }, { status: 409 });
         }

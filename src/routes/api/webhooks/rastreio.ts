@@ -1,15 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { hmacDigestEqual } from "@/lib/hmac";
 import {
   notifyTracking,
   parseTrackingPayload,
   verifyHmacSignature,
 } from "@/lib/rastreio";
 
-function authorized(request: Request, rawBody: string) {
+async function authorized(request: Request, rawBody: string) {
   const url = new URL(request.url);
-  const queryToken = url.searchParams.get("token");
-  const shared = process.env.WEBHOOK_RASTREIO_TOKEN?.trim();
-  if (shared && queryToken === shared) return true;
+  const queryToken = url.searchParams.get("token") ?? "";
+  const shared = process.env.WEBHOOK_RASTREIO_TOKEN?.trim() ?? "";
+  if (shared && queryToken && (await hmacDigestEqual("rastreio", queryToken, shared))) {
+    return true;
+  }
 
   const meSecret = process.env.MELHOR_ENVIO_WEBHOOK_SECRET?.trim();
   const signature = request.headers.get("x-me-signature");
@@ -33,7 +36,7 @@ export const Route = createFileRoute("/api/webhooks/rastreio")({
         }),
       POST: async ({ request }) => {
         const rawBody = await request.text();
-        if (!authorized(request, rawBody)) {
+        if (!(await authorized(request, rawBody))) {
           return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
         }
 

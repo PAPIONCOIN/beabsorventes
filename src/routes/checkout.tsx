@@ -14,7 +14,7 @@ import { quoteShipping } from "@/lib/shipping";
 import { saveLastOrder } from "@/lib/orders";
 import { getProduct } from "@/lib/products";
 import { BrandMark } from "@/components/logo";
-import { digitsOnly, formatBRL, formatCep, formatCpf, formatPhone, FREE_SHIPPING_FROM } from "@/lib/utils";
+import { digitsOnly, formatBRL, formatCep, formatCpf, formatPhone, FREE_SHIPPING_FROM, isValidCpf } from "@/lib/utils";
 import { ORIGIN_CEP_LABEL, readSavedCep, saveCep } from "@/lib/origin-cep";
 import { getAccount } from "@/lib/shop-orders";
 
@@ -131,8 +131,8 @@ function Checkout() {
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (lines.length === 0) return;
-    if (digitsOnly(form.document).length !== 11) {
-      toast.error("Informe o CPF para o envio.");
+    if (!isValidCpf(form.document)) {
+      toast.error("Informe um CPF válido para o envio.");
       return;
     }
     if (!selected) {
@@ -225,9 +225,7 @@ function Checkout() {
         <h1 className="font-display text-[2rem] italic sm:text-4xl">Finalizar pedido</h1>
         {mpReady === false ? (
           <p className="rounded-md bg-bg-warm px-4 py-3 text-sm text-muted">
-            O Mercado Pago ainda não está configurado nesta hospedagem. O pedido
-            será registrado para conferência. Em produção, adicione a variável
-            MERCADOPAGO_ACCESS_TOKEN.
+            O pagamento está indisponível neste momento. Tente de novo em alguns minutos.
           </p>
         ) : null}
         <Field

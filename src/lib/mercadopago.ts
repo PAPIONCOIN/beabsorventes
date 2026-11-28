@@ -1,13 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { sendOrderMail } from "@/lib/order-mail";
-import { getProduct, PRINTS } from "@/lib/products";
 import { cartTotals, type CartLine } from "@/lib/cart-store";
-import { fetchShippingQuotes } from "@/lib/shipping";
-import { shippingPayable } from "@/lib/melhor-envio";
 import { upsertCustomer } from "@/lib/customers";
-import { persistOrder } from "@/lib/shop-orders";
-import { publicOrigin } from "@/lib/security";
+import { shippingPayable } from "@/lib/melhor-envio";
+import { sendOrderMail } from "@/lib/order-mail";
+import { getProduct, PRINTS, type PrintId, type SizeId } from "@/lib/products";
+import { publicOrigin, rateLimit } from "@/lib/security";
+import { fetchShippingQuotes } from "@/lib/shipping";
+import { persistOrder, updateOrderStatus } from "@/lib/shop-orders";
+import { isValidCpf } from "@/lib/utils";
 
 const itemSchema = z.object({
   slug: z.string().min(1),
@@ -28,7 +29,7 @@ const checkoutSchema = z.object({
   state: z.string().trim().min(2).max(2),
   payment: z.enum(["pix", "card"]),
   phone: z.string().regex(/^\d{10,11}$/),
-  document: z.string().regex(/^\d{11}$/),
+  document: z.string().regex(/^\d{11}$/).refine(isValidCpf, "CPF inválido"),
   items: z.array(itemSchema).min(1),
   shippingServiceId: z.number().int().positive(),
 });
@@ -73,26 +74,39 @@ function isMercadoPagoUrl(value: string) {
   }
 }
 
-function pricedItems(items: CartLine[]) {
-  const lines = [];
+type PricedLine = {
+  slug: string;
+  name: string;
+  printId: string;
+  printName: string;
+  size: string;
+  qty: number;
+  unitCents: number;
+};
+
+function checkoutLines(items: CheckoutInput["items"]) {
+  const merged = new Map<string, PricedLine>();
   for (const item of items) {
     const product = getProduct(item.slug);
-    if (!product) continue;
-    const print = PRINTS[item.printId as keyof typeof PRINTS];
-    lines.push({
-      slug: item.slug,
+    if (!product) return null;
+    if (!product.prints.includes(item.printId as PrintId)) return null;
+    if (!product.sizes.includes(item.size as SizeId)) return null;
+    const print = PRINTS[item.printId as PrintId];
+    const key = `${product.slug}|${item.printId}|${item.size}`;
+    const qty = (merged.get(key)?.qty ?? 0) + item.qty;
+    if (qty > 20) return null;
+    merged.set(key, {
+      slug: product.slug,
       name: product.name,
       printId: item.printId,
       printName: print?.name ?? item.printId,
       size: item.size,
-      qty: item.qty,
+      qty,
       unitCents: product.priceCents,
     });
   }
-  return lines;
+  return [...merged.values()];
 }
-
-type PricedLine = ReturnType<typeof pricedItems>[number];
 
 async function resolveShipping(
   items: CartLine[],
@@ -101,8 +115,7 @@ async function resolveShipping(
 ) {
   const subtotal = cartTotals(items, "card", 0).subtotal;
   const { quotes } = await fetchShippingQuotes(cep, items);
-  const chosen =
-    quotes.find((quote) => quote.serviceId === serviceId) ?? quotes[0];
+  const chosen = quotes.find((quote) => quote.serviceId === serviceId);
   if (!chosen) return null;
   return {
     cents: shippingPayable(subtotal, chosen.priceCents),
@@ -158,8 +171,19 @@ export const getMercadoPagoStatus = createServerFn({ method: "GET" }).handler(
 export const createMpCheckout = createServerFn({ method: "POST" })
   .validator(checkoutSchema)
   .handler(async ({ data }) => {
-    const lines = pricedItems(data.items);
-    if (lines.length === 0) {
+    const limited = rateLimit(`checkout:${data.email.trim().toLowerCase()}`, 8, 15 * 60 * 1000);
+    if (!limited.ok) {
+      return {
+        ok: false as const,
+        reason: "gateway" as const,
+        orderId: newOrderId(),
+        items: [],
+        totals: cartTotals([], data.payment, 0),
+        message: limited.message,
+      };
+    }
+    const lines = checkoutLines(data.items);
+    if (!lines) {
       return {
         ok: false as const,
         reason: "empty" as const,
@@ -169,22 +193,24 @@ export const createMpCheckout = createServerFn({ method: "POST" })
         message: "Sua sacola tem peças que saíram do catálogo. Volte à loja e escolha de novo.",
       };
     }
-    const shipping = await resolveShipping(
-      data.items,
-      data.cep,
-      data.shippingServiceId,
-    );
+    const cartLines: CartLine[] = lines.map((item) => ({
+      slug: item.slug,
+      printId: item.printId,
+      size: item.size,
+      qty: item.qty,
+    }));
+    const shipping = await resolveShipping(cartLines, data.cep, data.shippingServiceId);
     if (!shipping) {
       return {
         ok: false as const,
         reason: "gateway" as const,
         orderId: newOrderId(),
         items: lines,
-        totals: cartTotals(data.items, data.payment, 0),
+        totals: cartTotals(cartLines, data.payment, 0),
         message: "Não foi possível cotar o frete para este CEP. Confira o número e tente de novo.",
       };
     }
-    const totals = cartTotals(data.items, data.payment, shipping.cents);
+    const totals = cartTotals(cartLines, data.payment, shipping.cents);
     const orderId = newOrderId();
     const address = {
       cep: data.cep,
@@ -193,7 +219,7 @@ export const createMpCheckout = createServerFn({ method: "POST" })
       complement: data.complement,
       neighborhood: data.neighborhood,
       city: data.city,
-      state: data.state,
+      state: data.state.trim().toUpperCase(),
     };
     try {
       await upsertCustomer({
@@ -207,13 +233,24 @@ export const createMpCheckout = createServerFn({ method: "POST" })
         complement: data.complement,
         neighborhood: data.neighborhood,
         city: data.city,
-        state: data.state,
+        state: address.state,
         source: "checkout",
       });
     } catch (error) {
       console.error("[customers] checkout upsert", error);
     }
     const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
+    if (!token) {
+      return {
+        ok: false as const,
+        reason: "missing_token" as const,
+        orderId,
+        items: lines,
+        totals,
+        shippingLabel: shipping.label,
+        message: "O pagamento ainda não está disponível. Tente de novo em alguns minutos.",
+      };
+    }
 
     const orderRecord = {
       orderId,
@@ -235,7 +272,7 @@ export const createMpCheckout = createServerFn({ method: "POST" })
       document: data.document ?? "",
     };
     try {
-      await persistOrder({ ...orderRecord, status: token ? "pending" : "demo" });
+      await persistOrder({ ...orderRecord, status: "pending" });
     } catch (error) {
       console.error("[orders] checkout persist", error);
       return {
@@ -245,20 +282,7 @@ export const createMpCheckout = createServerFn({ method: "POST" })
         items: lines,
         totals,
         shippingLabel: shipping.label,
-        message: "Não foi possível gravar o pedido. Confira o banco Postgres na Vercel.",
-      };
-    }
-
-    if (!token) {
-      return {
-        ok: false as const,
-        reason: "missing_token" as const,
-        orderId,
-        items: lines,
-        totals,
-        shippingLabel: shipping.label,
-        message:
-          "O pagamento ainda não está disponível. Tente de novo em alguns minutos.",
+        message: "Não foi possível gravar o pedido agora. Tente de novo em alguns minutos.",
       };
     }
 
@@ -299,7 +323,7 @@ export const createMpCheckout = createServerFn({ method: "POST" })
         failure: `${origin}/checkout`,
       },
       auto_return: "approved",
-      binary_mode: true,
+      binary_mode: data.payment !== "pix",
       statement_descriptor: "BEABSORVENTES",
       payment_methods:
         data.payment === "pix"
@@ -330,7 +354,7 @@ export const createMpCheckout = createServerFn({ method: "POST" })
         complement: data.complement,
         neighborhood: data.neighborhood,
         city: data.city,
-        state: data.state,
+        state: address.state,
         cep: data.cep,
         shipping: shipping.label,
         subtotal: String(totals.subtotal),
@@ -356,6 +380,7 @@ export const createMpCheckout = createServerFn({ method: "POST" })
     if (!response.ok) {
       const detail = await response.text();
       console.error("[mercadopago] preference failed", response.status, detail);
+      await updateOrderStatus(orderId, "cancelled");
       return {
         ok: false as const,
         reason: "gateway" as const,
@@ -373,6 +398,7 @@ export const createMpCheckout = createServerFn({ method: "POST" })
     };
     const url = body.init_point || body.sandbox_init_point;
     if (!url || !isMercadoPagoUrl(url)) {
+      await updateOrderStatus(orderId, "cancelled");
       return {
         ok: false as const,
         reason: "gateway" as const,

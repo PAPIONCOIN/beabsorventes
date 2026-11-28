@@ -21,6 +21,7 @@ import {
   formatCep,
   formatCpf,
   formatPhone,
+  isValidCpf,
   shippingFor,
 } from "./utils.ts";
 import {
@@ -201,6 +202,9 @@ describe("cadastro: CEP, CPF e telefone", () => {
     assert.equal(digitsOnly("11700-170"), "11700170");
     assert.equal(formatCpf("12345678901"), "123.456.789-01");
     assert.equal(formatPhone("11995895103"), "(11) 99589-5103");
+    assert.equal(isValidCpf("529.982.247-25"), true);
+    assert.equal(isValidCpf("111.111.111-11"), false);
+    assert.equal(isValidCpf("529.982.247-26"), false);
     assert.equal(ORIGIN_CEP, "11700170");
     assert.equal(ORIGIN_CEP_LABEL, "11700-170");
   });

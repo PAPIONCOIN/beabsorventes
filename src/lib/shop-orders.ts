@@ -272,7 +272,7 @@ export async function getOrder(orderId: string) {
   try {
     const sql = await ensureOrdersTable();
     const rows = await sql<Parameters<typeof mapOrder>[0]>`
-      select * from orders where order_id = ${orderId} limit 1
+      select * from orders where upper(order_id) = ${orderId.trim().toUpperCase()} limit 1
     `;
     return rows[0] ? mapOrder(rows[0]) : null;
   } catch (error) {
@@ -380,7 +380,7 @@ export const openAccount = createServerFn({ method: "POST" })
     try {
       const sql = await ensureOrdersTable();
       const rows = await sql<Parameters<typeof mapOrder>[0]>`
-        select * from orders where email = ${email} order by created_at desc
+        select * from orders where lower(email) = ${email} order by created_at desc
       `;
       orders = rows.map(mapOrder);
     } catch (error) {
@@ -456,7 +456,7 @@ export const getAccount = createServerFn({ method: "GET" }).handler(async () => 
   try {
     const sql = await ensureOrdersTable();
     const rows = await sql<Parameters<typeof mapOrder>[0]>`
-      select * from orders where email = ${email} order by created_at desc
+      select * from orders where lower(email) = ${email} order by created_at desc
     `;
     orders = rows.map(mapOrder);
   } catch (error) {
@@ -656,7 +656,7 @@ export const refreshOrderTracking = createServerFn({ method: "POST" })
       const order = rows[0] ? mapOrder(rows[0]) : null;
       if (!order) return { ok: false as const, message: "Pedido não encontrado." };
       const email = await sessionEmail();
-      if (!(await isAdmin()) && email !== order.email) {
+      if (!(await isAdmin()) && email !== order.email.trim().toLowerCase()) {
         return { ok: false as const, message: "Entre na conta para atualizar." };
       }
       if (!order.meUuid) {
@@ -714,6 +714,14 @@ export const refreshOrderTracking = createServerFn({ method: "POST" })
     }
   });
 
+export const getOrderPaymentState = createServerFn({ method: "GET" })
+  .validator(z.object({ orderId: z.string().trim().min(4).max(40) }))
+  .handler(async ({ data }) => {
+    const order = await getOrder(data.orderId.trim());
+    if (!order) return { ok: false as const, status: "" };
+    return { ok: true as const, status: order.status, orderId: order.orderId };
+  });
+
 export const lookupPublicTracking = createServerFn({ method: "POST" })
   .validator(
     z.object({
@@ -727,6 +735,10 @@ export const lookupPublicTracking = createServerFn({ method: "POST" })
     if (!email) {
       return { ok: false as const, message: "Informe o e-mail da compra." };
     }
+    const limited = rateLimit(`track:${email}`, 12, 15 * 60 * 1000);
+    if (!limited.ok) {
+      return { ok: false as const, message: limited.message };
+    }
     try {
       const sql = await ensureOrdersTable();
       const rows = await sql<Parameters<typeof mapOrder>[0]>`
@@ -737,13 +749,8 @@ export const lookupPublicTracking = createServerFn({ method: "POST" })
         limit 5
       `;
       const matches = rows.map(mapOrder);
-      const order =
-        matches.find((item) => !email || item.email === email) ??
-        (query.toUpperCase().startsWith("BEA-") ? undefined : matches[0]);
+      const order = matches.find((item) => item.email.trim().toLowerCase() === email);
       if (!order) {
-        return { ok: false as const, message: "Não encontramos este pedido." };
-      }
-      if (order.orderId.toUpperCase() === query.toUpperCase() && email && order.email !== email) {
         return { ok: false as const, message: "Não encontramos este pedido." };
       }
       return {
