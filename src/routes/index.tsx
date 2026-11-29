@@ -101,7 +101,7 @@ function Home() {
       <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-medium tracking-[0.12em] text-primary uppercase">
+            <p className="text-[11px] font-medium tracking-[0.16em] text-primary uppercase">
               Tamanhos e modelos
             </p>
             <h2 className="mt-2 font-display text-3xl italic sm:text-4xl">As peças</h2>
@@ -110,7 +110,7 @@ function Home() {
             Ver todas
           </Link>
         </div>
-        <div className="mt-8 grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-10 grid grid-cols-1 gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
           {featured.map((product) => (
             <ProductCard key={product.slug} product={product} />
           ))}

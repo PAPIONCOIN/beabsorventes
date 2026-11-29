@@ -16,16 +16,16 @@ export function ProductCard({ product }: { product: Product }) {
         className="aspect-square rounded-lg"
         imgClassName="transition-transform duration-500 ease-out group-hover:scale-[1.04]"
       />
-      <div className="mt-3 min-w-0">
-        <p className="text-xs font-medium tracking-[0.12em] text-muted uppercase">
+      <div className="mt-4">
+        <p className="text-[11px] font-medium tracking-[0.16em] text-muted uppercase">
           {flowLabel(product.flow)}
           {product.lengthCm ? ` · ${product.lengthCm} cm` : ""}
         </p>
-        <div className="mt-1 flex items-baseline justify-between gap-3">
-          <h3 className="min-w-0 font-display text-xl italic leading-tight sm:text-2xl">
+        <div className="mt-1.5 flex items-baseline justify-between gap-4">
+          <h3 className="min-w-0 font-display text-2xl leading-none italic">
             {product.name}
           </h3>
-          <p className="shrink-0 text-base tabular-nums">
+          <p className="shrink-0 text-sm tabular-nums tracking-wide">
             {formatBRL(product.priceCents)}
           </p>
         </div>
