@@ -33,7 +33,7 @@ function Home() {
           height={810}
           fetchPriority="high"
           decoding="async"
-          className="h-64 w-full object-cover object-[22%_center] contrast-105 saturate-125 sm:h-80 lg:absolute lg:inset-0 lg:h-[36rem] lg:object-[32%_center]"
+          className="h-64 w-full object-cover object-[22%_center] sm:h-80 lg:absolute lg:inset-0 lg:h-[36rem] lg:object-[32%_center]"
         />
         <div className="bg-bg px-4 py-8 sm:px-6 sm:py-10 lg:relative lg:flex lg:h-[36rem] lg:items-center lg:bg-transparent lg:py-0">
           <div className="pointer-events-none absolute inset-0 hidden bg-gradient-to-r from-bg from-0% via-bg/88 via-[32%] to-transparent to-[52%] lg:block" />
