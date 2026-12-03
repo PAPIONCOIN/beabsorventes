@@ -39,8 +39,8 @@ export type CheckoutInput = z.infer<typeof checkoutSchema>;
 function newOrderId() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let suffix = "";
-  for (let i = 0; i < 8; i += 1) {
-    suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+  for (const byte of crypto.getRandomValues(new Uint8Array(8))) {
+    suffix += alphabet[byte % alphabet.length];
   }
   return `BEA-${suffix}`;
 }
@@ -62,7 +62,9 @@ async function requestOrigin() {
 
 function isMercadoPagoUrl(value: string) {
   try {
-    const host = new URL(value).hostname.toLowerCase();
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) return false;
+    const host = url.hostname.toLowerCase();
     return (
       host === "www.mercadopago.com.br" ||
       host.endsWith(".mercadopago.com") ||
@@ -171,9 +173,7 @@ export const getMercadoPagoStatus = createServerFn({ method: "GET" }).handler(
 export const createMpCheckout = createServerFn({ method: "POST" })
   .validator(checkoutSchema)
   .handler(async ({ data }) => {
-    const { ensureCatalog } = await import("@/lib/catalog");
-    await ensureCatalog();
-    const limited = await sharedRateLimit(`checkout:${data.email.trim().toLowerCase()}`, 8, 15 * 60 * 1000);
+    const limited = await sharedRateLimit(await clientRateKey("checkout"), 20, 15 * 60 * 1000);
     if (!limited.ok) {
       return {
         ok: false as const,
@@ -184,17 +184,19 @@ export const createMpCheckout = createServerFn({ method: "POST" })
         message: limited.message,
       };
     }
-    const byIp = await sharedRateLimit(await clientRateKey("checkout"), 20, 15 * 60 * 1000);
-    if (!byIp.ok) {
+    const byEmail = await sharedRateLimit(`checkout:${data.email.toLowerCase()}`, 8, 15 * 60 * 1000);
+    if (!byEmail.ok) {
       return {
         ok: false as const,
         reason: "gateway" as const,
         orderId: newOrderId(),
         items: [],
         totals: cartTotals([], data.payment, 0),
-        message: byIp.message,
+        message: byEmail.message,
       };
     }
+    const { ensureCatalog } = await import("@/lib/catalog");
+    await ensureCatalog();
     const lines = checkoutLines(data.items);
     if (!lines) {
       return {
@@ -234,6 +236,18 @@ export const createMpCheckout = createServerFn({ method: "POST" })
       city: data.city,
       state: data.state.trim().toUpperCase(),
     };
+    const token = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+    if (!token) {
+      return {
+        ok: false as const,
+        reason: "missing_token" as const,
+        orderId,
+        items: lines,
+        totals,
+        shippingLabel: shipping.label,
+        message: "O pagamento ainda não está disponível. Tente de novo em alguns minutos.",
+      };
+    }
     try {
       await upsertCustomer({
         name: data.name,
@@ -251,17 +265,14 @@ export const createMpCheckout = createServerFn({ method: "POST" })
       });
     } catch (error) {
       console.error("[customers] checkout upsert", error);
-    }
-    const token = process.env.MERCADOPAGO_ACCESS_TOKEN;
-    if (!token) {
       return {
         ok: false as const,
-        reason: "missing_token" as const,
+        reason: "gateway" as const,
         orderId,
         items: lines,
         totals,
         shippingLabel: shipping.label,
-        message: "O pagamento ainda não está disponível. Tente de novo em alguns minutos.",
+        message: "Não foi possível gravar os dados do pedido agora. Tente de novo em alguns minutos.",
       };
     }
 
@@ -387,13 +398,13 @@ export const createMpCheckout = createServerFn({ method: "POST" })
           "X-Idempotency-Key": orderId,
         },
         body: JSON.stringify(preference),
+        signal: AbortSignal.timeout(8000),
       },
-    );
+    ).catch(() => null);
 
-    if (!response.ok) {
-      const detail = await response.text();
-      console.error("[mercadopago] preference failed", response.status, detail);
-      await updateOrderStatus(orderId, "cancelled");
+    if (!response?.ok) {
+      console.error("[mercadopago] preference failed", response?.status ?? "indisponível");
+      if (response && response.status < 500) await updateOrderStatus(orderId, "cancelled");
       return {
         ok: false as const,
         reason: "gateway" as const,

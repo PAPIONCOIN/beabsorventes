@@ -13,7 +13,6 @@ import {
   sendContactMessage,
   type ContactTopic,
 } from "@/lib/contact";
-import { sendInboxMailFromBrowser } from "@/lib/send-mail";
 import { formatPhone } from "@/lib/utils";
 import { BrandMark } from "@/components/logo";
 
@@ -44,21 +43,7 @@ function Contato() {
         message: form.message,
       };
       const result = await sendContactMessage({ data: payload });
-      let mailed = result.mailed;
-      if (!mailed) {
-        mailed = await sendInboxMailFromBrowser({
-          subject: `Contato beabsorventes · ${payload.topic}`,
-          replyTo: payload.email,
-          fields: {
-            Nome: payload.name,
-            Email: payload.email,
-            WhatsApp: payload.phone || "não informado",
-            Assunto: payload.topic,
-            Mensagem: payload.message,
-          },
-        });
-      }
-      if (!result.ok && !mailed) {
+      if (!result.ok) {
         setError(result.message || "Não foi possível enviar agora. Tente de novo.");
         return;
       }
@@ -78,16 +63,14 @@ function Contato() {
         </p>
         <h1 className="mt-3 font-display text-4xl italic sm:text-5xl">Fale conosco</h1>
         <p className="mt-4 max-w-xl text-muted">
-          A mensagem deste formulário chega no e-mail {CONTACT_EMAIL}.
+          Envie uma mensagem para a equipe da loja.
         </p>
 
         {sent ? (
           <div className="mt-10 rounded-xl bg-bg-warm p-6">
             <h2 className="font-display text-2xl italic">Mensagem enviada</h2>
             <p className="mt-3 text-sm leading-relaxed text-muted">
-              Recebemos sua mensagem no e-mail {CONTACT_EMAIL}. Confira também
-              a caixa de spam. A primeira vez o FormSubmit pede para confirmar
-              o endereço — o e-mail de ativação chega nesse mesmo Gmail.
+              A equipe da loja recebeu sua mensagem e pode responder pelo e-mail informado.
             </p>
             <button
               type="button"

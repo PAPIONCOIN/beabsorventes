@@ -15,7 +15,12 @@ function asText(fields: MailFields) {
     .join("\n");
 }
 
-async function sendResend(subject: string, replyTo: string, fields: MailFields) {
+async function sendResend(
+  subject: string,
+  replyTo: string,
+  fields: MailFields,
+  recipient: string = CONTACT_EMAIL,
+) {
   const key = process.env.RESEND_API_KEY?.trim();
   if (!key) return false;
   const from =
@@ -28,17 +33,30 @@ async function sendResend(subject: string, replyTo: string, fields: MailFields) 
     },
     body: JSON.stringify({
       from,
-      to: [CONTACT_EMAIL],
+      to: [recipient],
       reply_to: replyTo,
       subject,
       text: asText(fields),
     }),
+    signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
-    console.error("[mail] resend", response.status, await response.text());
+    console.error("[mail] resend", response.status);
     return false;
   }
   return true;
+}
+
+export function recoveryMailAvailable() {
+  return Boolean(process.env.RESEND_API_KEY?.trim() && process.env.RESEND_FROM?.trim());
+}
+
+export async function sendRecoveryMail(email: string, link: string) {
+  if (!recoveryMailAvailable()) return false;
+  return sendResend("Crie ou redefina sua senha na Beabsorventes", CONTACT_EMAIL, {
+    "Link de acesso": link,
+    Validade: "30 minutos, para uso único. Se você não pediu, ignore esta mensagem.",
+  }, email);
 }
 
 async function sendFormSubmit(subject: string, replyTo: string, fields: MailFields) {
@@ -58,6 +76,7 @@ async function sendFormSubmit(subject: string, replyTo: string, fields: MailFiel
       _replyto: replyTo,
       ...fields,
     }),
+    signal: AbortSignal.timeout(8000),
   });
   const text = await response.text();
   let ok = response.ok;
@@ -65,9 +84,9 @@ async function sendFormSubmit(subject: string, replyTo: string, fields: MailFiel
     const parsed = JSON.parse(text) as { success?: boolean | string; message?: string };
     if (parsed.success === false || parsed.success === "false") ok = false;
     if (parsed.success === true || parsed.success === "true") ok = true;
-    if (!ok) console.error("[mail] formsubmit", response.status, parsed.message || text.slice(0, 400));
+    if (!ok) console.error("[mail] formsubmit", response.status);
   } catch {
-    if (!ok) console.error("[mail] formsubmit", response.status, text.slice(0, 400));
+    if (!ok) console.error("[mail] formsubmit", response.status);
   }
   return ok;
 }
@@ -88,33 +107,4 @@ export async function sendInboxMail(input: {
     console.error("[mail] formsubmit", error);
   }
   return false;
-}
-
-export async function sendInboxMailFromBrowser(input: {
-  subject: string;
-  replyTo: string;
-  fields: MailFields;
-}) {
-  const response = await fetch(`https://formsubmit.co/ajax/${CONTACT_EMAIL}`, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      _subject: input.subject,
-      _template: "box",
-      _captcha: "false",
-      _replyto: input.replyTo,
-      ...input.fields,
-    }),
-  });
-  const parsed = (await response.json().catch(() => ({}))) as {
-    success?: boolean | string;
-  };
-  return (
-    parsed.success === true ||
-    parsed.success === "true" ||
-    response.ok
-  );
 }

@@ -233,8 +233,29 @@ describe("segurança da loja", () => {
     assert.equal(hostAllowed("www.beabsorventes.com.br"), true);
     assert.equal(hostAllowed("evil.example"), false);
     assert.equal(adminEmail(), "beabsorventes@gmail.com");
-    assert.ok(adminPassword().length >= 6);
-    assert.ok(sessionSecret().length >= 6);
+  });
+
+  it("exige senha administrativa e chave de sessão configuradas de forma independente", () => {
+    const previousPassword = process.env.ADMIN_PASSWORD;
+    const previousSecret = process.env.SESSION_SECRET;
+    try {
+      delete process.env.ADMIN_PASSWORD;
+      delete process.env.SESSION_SECRET;
+      assert.equal(adminPassword(), "");
+      assert.equal(sessionSecret(), "");
+      process.env.ADMIN_PASSWORD = "uma-senha-forte-de-teste";
+      assert.equal(adminPassword(), "uma-senha-forte-de-teste");
+      assert.equal(sessionSecret(), "");
+      process.env.SESSION_SECRET = "chave-de-sessao-independente-de-teste";
+      assert.ok(sessionSecret());
+      process.env.ADMIN_PASSWORD = process.env.SESSION_SECRET;
+      assert.equal(sessionSecret(), "");
+    } finally {
+      if (previousPassword === undefined) delete process.env.ADMIN_PASSWORD;
+      else process.env.ADMIN_PASSWORD = previousPassword;
+      if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+      else process.env.SESSION_SECRET = previousSecret;
+    }
   });
 
   it("cookies de sessão são httpOnly e Secure em produção", () => {

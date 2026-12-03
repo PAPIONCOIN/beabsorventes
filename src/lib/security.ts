@@ -1,3 +1,5 @@
+import { createServerOnlyFn } from "@tanstack/react-start";
+
 export const SITE_ORIGIN = "https://beabsorventes.com.br";
 
 const ALLOWED_HOSTS = new Set([
@@ -12,12 +14,12 @@ export function isProduction() {
 export function publicOrigin() {
   const configured = process.env.SITE_URL?.trim().replace(/\/$/, "");
   if (configured) return configured;
-  if (isProduction()) return SITE_ORIGIN;
   return SITE_ORIGIN;
 }
 
 export function adminPassword() {
-  return process.env.ADMIN_PASSWORD?.trim() || "Be271003";
+  const password = process.env.ADMIN_PASSWORD?.trim() ?? "";
+  return password.length >= 16 ? password : "";
 }
 
 export function adminEmail() {
@@ -25,11 +27,8 @@ export function adminEmail() {
 }
 
 export function sessionSecret() {
-  return (
-    process.env.SESSION_SECRET?.trim() ||
-    process.env.ADMIN_PASSWORD?.trim() ||
-    "Be271003"
-  );
+  const secret = process.env.SESSION_SECRET?.trim() ?? "";
+  return secret.length >= 32 && secret !== adminPassword() ? secret : "";
 }
 
 export function sessionCookie(maxAge: number) {
@@ -43,11 +42,21 @@ export function sessionCookie(maxAge: number) {
 }
 
 const attempts = new Map<string, { count: number; until: number }>();
+let lastPruned = 0;
 
 export function rateLimit(key: string, limit = 8, windowMs = 15 * 60 * 1000) {
   const now = Date.now();
+  if (now - lastPruned > 60_000) {
+    for (const [entry, attempt] of attempts) {
+      if (attempt.until <= now) attempts.delete(entry);
+    }
+    lastPruned = now;
+  }
   const current = attempts.get(key);
   if (!current || current.until < now) {
+    if (attempts.size >= 10_000 && !current) {
+      return { ok: false as const, message: "Muitas tentativas. Espere alguns minutos." };
+    }
     attempts.set(key, { count: 1, until: now + windowMs });
     return { ok: true as const };
   }
@@ -100,16 +109,20 @@ export function hostAllowed(host: string) {
   return ALLOWED_HOSTS.has(name);
 }
 
-export async function clientIp() {
+export const clientIp = createServerOnlyFn(async () => {
   try {
     const { getRequest } = await import("@tanstack/react-start/server");
     const headers = getRequest().headers;
-    const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
-    return (forwarded || headers.get("x-real-ip") || "local").slice(0, 80);
+    const forwarded = process.env.VERCEL
+      ? headers.get("x-vercel-forwarded-for")
+      : headers.get("x-forwarded-for") || headers.get("x-real-ip");
+    const address = forwarded?.split(",")[0]?.trim() ?? "";
+    const { isIP } = await import("node:net");
+    return isIP(address) ? address : "local";
   } catch {
     return "local";
   }
-}
+});
 
 export async function clientRateKey(bucket: string) {
   return `${bucket}:${await clientIp()}`;
