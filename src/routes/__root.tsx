@@ -10,14 +10,14 @@ import { SiteShell } from "@/components/layout/site-shell";
 import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
 import { setLiveProducts, type Product } from "@/lib/products";
+import { getPublicCatalog } from "@/lib/catalog";
 
 const APP_NAME = "Beabsorventes";
 
 export const Route = createRootRoute({
   beforeLoad: async () => {
     try {
-      const { ensureCatalog } = await import("@/lib/catalog");
-      const catalog = await ensureCatalog();
+      const catalog = await getPublicCatalog();
       setLiveProducts(catalog);
       return { catalog };
     } catch {
