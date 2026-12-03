@@ -129,6 +129,8 @@ export async function ensureCatalog(force = false) {
   return visible;
 }
 
+export const getPublicCatalog = createServerFn({ method: "GET" }).handler(() => ensureCatalog());
+
 export const listAdminCatalog = createServerFn({ method: "GET" }).handler(async () => {
   const { isAdmin } = await import("@/lib/customers");
   if (!(await isAdmin())) return { ok: false as const, products: [] as CatalogProduct[] };

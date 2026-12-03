@@ -106,7 +106,7 @@ describe("navegador: compra e frete", () => {
     assert.match(body, /Senha|WhatsApp|CEP/i);
   });
 
-  it("permite criar uma senha de primeiro acesso com um link de uso único", {
+  it("recupera o acesso por link único e atualiza o catálogo durante a navegação", {
     skip: !process.env.SHOP_TEST_ADMIN_PASSWORD || new URL(BASE).hostname !== "127.0.0.1",
   }, async () => {
     assert.ok(browser);
@@ -147,6 +147,23 @@ describe("navegador: compra e frete", () => {
       await customer.locator("#login-senha").fill(password);
       await customer.getByRole("button", { name: "Entrar" }).click();
       await customer.waitForURL("**/compras");
+
+      await customer.goto(BASE, { waitUntil: "networkidle" });
+      const key = Date.now();
+      const slug = `amostra-revisao-${key}`;
+      await admin.locator("#prod-name").fill("Amostra de revisão");
+      await admin.locator("#prod-price").fill("79,90");
+      await admin.locator("#prod-slug").fill(slug);
+      await admin.locator("#prod-sku").fill(`REV${key}`);
+      await admin.locator("#prod-desc").fill("Descrição de um produto criado para o teste local.");
+      await admin.locator("#prod-details").fill("Detalhe do produto de revisão.");
+      await admin.getByRole("button", { name: "Adicionar peça" }).click();
+      await admin.getByText("Peça adicionada.", { exact: true }).waitFor();
+
+      await customer.getByRole("link", { name: "Loja", exact: true }).first().click();
+      await customer.locator(`a[href="/produto/${slug}"]`).first().click();
+      await customer.getByRole("heading", { name: "Amostra de revisão" }).waitFor();
+      assert.match(await customer.locator("main").innerText(), /79,90/);
     } finally {
       await admin.close();
       await customer.close();
