@@ -164,27 +164,25 @@ test("cli: relative paths follow the script's root, not the caller's cwd", () =>
   assert.equal(existsSync(join(root, "public/og.jpg")), false);
 });
 
-test("every hand-over the og skill prints is one this script accepts", () => {
-  // The card and banner recipes live in the skill's references/, not SKILL.md.
-  const skillDir = join(TEMPLATE_ROOT, ".grok/skills/og");
-  const docs = [
-    join(skillDir, "SKILL.md"),
-    ...readdirSync(join(skillDir, "references")).map((f) => join(skillDir, "references", f)),
-  ];
-  const invocations = docs.flatMap(
-    (path) => readFileSync(path, "utf8").match(/node scripts\/write-atomic\.mjs[^\n`]*/g) ?? [],
-  );
-  assert.ok(invocations.length >= 3, "og.jpg, x-banner.jpg and site.json each hand over");
-  for (const line of invocations) {
-    const argv = line.replace("node scripts/write-atomic.mjs", "").trim().split(/\s+/);
-    const args = parseWriteAtomicArgs(argv);
+test("the documented hand-overs publish the store's sharing assets", () => {
+  const readme = readFileSync(join(TEMPLATE_ROOT, "README.md"), "utf8");
+  const destinations = [];
+  const root = makeWorkspace();
+  for (const [line, command] of readme.matchAll(/^node scripts\/write-atomic\.mjs (.+)$/gm)) {
+    const args = parseWriteAtomicArgs(command.trim().split(/\s+/));
     assert.equal(args.error, undefined, line);
-    assert.equal(
-      stagingError({ staged: args.staged, target: args.target, publicDir: "/workspace/public" }),
-      null,
-      line,
-    );
+    destinations.push(args.target);
+    const staged = join(root, args.staged);
+    const target = join(root, args.target);
+    assert.equal(stagingError({ staged, target, publicDir: join(root, "public") }), null);
+    writeFileSync(staged, "prepared sharing asset");
+
+    handOver(staged, target);
+
+    assert.equal(readFileSync(target, "utf8"), "prepared sharing asset");
+    assert.equal(existsSync(staged), false);
   }
+  assert.deepEqual(destinations.sort(), ["public/og.jpg", "src/lib/og/site.json"]);
 });
 
 test("cli: a missing staged file fails without touching the target", () => {

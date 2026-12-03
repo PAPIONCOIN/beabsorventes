@@ -56,10 +56,15 @@ test("non-.sql entries are dropped (readdir also yields the auth/ directory)", (
   assert.deepEqual(pendingMigrations(["auth", "README.md"], []), []);
 });
 
-test("the auth schema ships outside the globbed directory", () => {
+test("the store migrations are selected and the nested auth schema stays opt-in", () => {
   const migrationsDir = join(projectRoot(), "migrations");
-  assert.deepEqual(pendingMigrations(readdirSync(migrationsDir), []), []);
-  assert.ok(readdirSync(join(migrationsDir, "auth")).includes("0001_auth.sql"));
+  const planned = pendingMigrations(readdirSync(migrationsDir), []).map(({ name }) => name);
+  assert.ok(planned.includes("0002_customers.sql"));
+  assert.ok(planned.includes("0003_orders.sql"));
+  assert.ok(planned.includes("0004_customer_passwords.sql"));
+  assert.ok(planned.includes("0005_shop_integrity.sql"));
+  assert.equal(planned.includes(AUTH_MIGRATION), false);
+  assert.ok(existsSync(join(migrationsDir, "auth", AUTH_MIGRATION)));
 });
 
 test("this workspace's auth schema copy is byte-identical to its source", () => {
