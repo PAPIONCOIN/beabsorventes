@@ -78,6 +78,8 @@ describe("HTTP da loja", () => {
       assert.equal(page.status, 200, path);
       assert.doesNotMatch(page.text, /SITE EM TESTE/);
     }
+    assert.match((await get("/conta/recuperar")).text, /Criar ou recuperar senha/);
+    assert.match((await get("/conta/redefinir")).text, /Nova senha/);
   });
 
   it("responde 404 amigável e o webhook de rastreio exige token", async () => {

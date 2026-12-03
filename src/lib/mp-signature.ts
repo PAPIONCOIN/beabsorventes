@@ -19,7 +19,7 @@ export async function mpSignatureValid(input: {
   }
   const ts = parts.get("ts");
   const v1 = parts.get("v1");
-  if (!ts || !v1 || !/^[0-9a-f]+$/i.test(v1)) return false;
+  if (!ts || !/^\d{1,16}$/.test(ts) || !v1 || !/^[0-9a-f]{64}$/i.test(v1)) return false;
   const digest = await hmacHex(input.secret, mpManifest(input.dataId, input.requestId, ts));
   return hexEqual(digest, v1.toLowerCase());
 }

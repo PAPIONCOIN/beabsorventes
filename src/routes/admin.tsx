@@ -4,7 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BrandMark } from "@/components/logo";
+import { adminCreateRecoveryLink } from "@/lib/customer-auth";
 import {
+  adminCreateCustomer,
   adminDeleteCustomer,
   adminLogin,
   adminLogout,
@@ -12,7 +14,6 @@ import {
   getAdminSession,
   getCustomerStoreStatus,
   listCustomers,
-  registerCustomer,
   type Customer,
 } from "@/lib/customers";
 import { formatCep, formatCpf, formatPhone, formatBRL, FREE_SHIPPING_FROM } from "@/lib/utils";
@@ -51,6 +52,7 @@ function accessLabel(action: string) {
     "conta.login": "Conta da cliente",
     "conta.senha": "Troca de senha",
     "conta.reset": "Redefinição de senha",
+    "admin.recuperacao": "Link de recuperação gerado",
     "webhook.pagamento": "Pagamento",
     "webhook.rastreio": "Rastreio",
   };
@@ -116,6 +118,9 @@ function Admin() {
   const [addError, setAddError] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [newCustomer, setNewCustomer] = useState(EMPTY_CUSTOMER);
+  const [recovery, setRecovery] = useState<{ email: string; link: string } | null>(null);
+  const [generatingRecovery, setGeneratingRecovery] = useState(false);
+  const [recoveryNote, setRecoveryNote] = useState("");
 
   async function load(sessionOk = authed) {
     if (!sessionOk) return;
@@ -123,6 +128,7 @@ function Admin() {
     if (result.ok) setCustomers(result.customers);
     else {
       setAuthed(false);
+      setRecovery(null);
       return;
     }
     const purchases = await listAdminOrders();
@@ -131,6 +137,21 @@ function Admin() {
     if (inbox.ok) setMessages(inbox.messages);
     const access = await listAccessLogs();
     if (access.ok) setLogs(access.logs);
+  }
+
+  async function generateRecovery(customer: Customer) {
+    setGeneratingRecovery(true);
+    setRecovery(null);
+    setRecoveryNote("");
+    try {
+      const result = await adminCreateRecoveryLink({ data: { id: customer.id } });
+      if (result.ok) setRecovery({ email: customer.email, link: result.link });
+      else setRecoveryNote(result.message);
+    } catch {
+      setRecoveryNote("Não foi possível gerar o link agora.");
+    } finally {
+      setGeneratingRecovery(false);
+    }
   }
 
   function startEdit(customer: Customer) {
@@ -318,6 +339,9 @@ function Admin() {
             setCustomers([]);
             setOrders([]);
             setMessages([]);
+            setLogs([]);
+            setRecovery(null);
+            setRecoveryNote("");
           }}
         >
           Sair
@@ -800,15 +824,11 @@ function Admin() {
                 return;
               }
             } else {
-              const result = await registerCustomer({
+              const result = await adminCreateCustomer({
                 data: { ...newCustomer, source: "cadastro" },
               });
-              if (!result.ok || !result.customer) {
-                setAddError(
-                  "message" in result && result.message
-                    ? result.message
-                    : "Não gravou. Ligue o banco Postgres na Vercel e faça o Redeploy.",
-                );
+              if (!result.ok) {
+                setAddError(result.message);
                 return;
               }
             }
@@ -920,6 +940,39 @@ function Admin() {
       </form>
 
       <h2 className="mt-12 font-display text-3xl italic">Clientes</h2>
+      <div aria-live="polite">
+        {recoveryNote ? <p className="mt-4 text-sm">{recoveryNote}</p> : null}
+        {recovery ? (
+          <div className="mt-4 space-y-3 rounded-lg border border-border bg-surface p-4">
+            <Label htmlFor="customer-recovery-link">Link de acesso para {recovery.email}</Label>
+            <p className="text-sm text-muted">Envie apenas ao e-mail confirmado. O link vale por 30 minutos e pode ser usado uma vez.</p>
+            <Input
+              id="customer-recovery-link"
+              readOnly
+              value={recovery.link}
+              onFocus={(event) => event.target.select()}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(recovery.link);
+                  setRecoveryNote("Link copiado.");
+                } catch {
+                  setRecoveryNote("Selecione o link e copie manualmente.");
+                }
+              }}>
+                Copiar link
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => {
+                setRecovery(null);
+                setRecoveryNote("");
+              }}>
+                Fechar
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </div>
 
       {filtered.length === 0 ? (
         <p className="mt-10 text-muted">Nenhum cliente encontrado.</p>
@@ -949,9 +1002,12 @@ function Admin() {
                     {customer.city}/{customer.state}
                   </p>
                 ) : null}
-                <div className="mt-3 flex gap-2">
+                <div className="mt-3 flex flex-wrap gap-2">
                   <Button type="button" variant="outline" size="sm" onClick={() => startEdit(customer)}>
                     Editar
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" disabled={generatingRecovery} onClick={() => void generateRecovery(customer)}>
+                    Gerar link de acesso
                   </Button>
                   <Button
                     type="button"
@@ -1003,6 +1059,9 @@ function Admin() {
                           onClick={() => startEdit(customer)}
                         >
                           Editar
+                        </Button>
+                        <Button type="button" variant="outline" size="sm" disabled={generatingRecovery} onClick={() => void generateRecovery(customer)}>
+                          Gerar link de acesso
                         </Button>
                         <Button
                           type="button"

@@ -5,7 +5,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BrandMark } from "@/components/logo";
 import { registerCustomer } from "@/lib/customers";
-import { sendCustomerMail } from "@/lib/customer-mail";
 import {
   changeAccountPassword,
   getAccount,
@@ -60,7 +59,7 @@ function Cadastro() {
         }));
       }
       setReady(true);
-    });
+    }).catch(() => setReady(true));
   }, []);
 
   async function lookupCep(cepDigits: string) {
@@ -93,8 +92,8 @@ function Cadastro() {
     event.preventDefault();
     setBusy(true);
     setError("");
-    if (form.password.length < 6) {
-      setError("A senha precisa ter pelo menos 6 caracteres.");
+    if (form.password.length < 10) {
+      setError("A senha precisa ter pelo menos 10 caracteres.");
       setBusy(false);
       return;
     }
@@ -124,53 +123,18 @@ function Cadastro() {
       password: form.password,
     };
     try {
-      let mailed = false;
-      try {
-        await sendCustomerMail({
-          name: payload.name,
-          email: payload.email,
-          phone: payload.phone,
-          document: payload.document,
-          cep: payload.cep,
-          street: payload.street,
-          number: payload.number,
-          complement: payload.complement,
-          neighborhood: payload.neighborhood,
-          city: payload.city,
-          state: payload.state,
-          source: payload.source,
-        });
-        mailed = true;
-      } catch (error) {
-        console.error("[cadastro-mail]", error);
-      }
-      try {
-        const registered = await registerCustomer({ data: payload });
-        if (!registered.ok || !registered.customer) {
-          setError(
-            "message" in registered && registered.message
-              ? registered.message
-              : "Não foi possível concluir o cadastro. Tente de novo.",
-          );
-          return;
-        }
-        try {
-          const session = await openAccount({
-            data: { email: payload.email, password: payload.password },
-          });
-          if (session.ok) {
-            applyShopSession({ name: payload.name, email: payload.email });
-          }
-        } catch {
-          /* login happens on /conta if this fails */
-        }
-        mailed = true;
-      } catch (error) {
-        console.error("[cadastro-db]", error);
-      }
-      if (!mailed) {
-        setError("Não foi possível concluir o cadastro. Tente de novo.");
+      const registered = await registerCustomer({ data: payload });
+      if (!registered.ok) {
+        setError(registered.message);
         return;
+      }
+      try {
+        const session = await openAccount({
+          data: { email: payload.email, password: payload.password },
+        });
+        if (session.ok) applyShopSession({ name: payload.name, email: payload.email });
+      } catch {
+        // The customer can sign in on /conta after completing registration.
       }
       setDone(true);
     } catch {
@@ -479,8 +443,8 @@ function CadastroLogado({
         className="mt-12 space-y-4"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (newPassword.length < 6) {
-            setError("A senha precisa ter pelo menos 6 caracteres.");
+          if (newPassword.length < 10) {
+            setError("A senha precisa ter pelo menos 10 caracteres.");
             return;
           }
           if (newPassword !== confirm) {

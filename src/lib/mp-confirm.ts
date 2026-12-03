@@ -1,13 +1,14 @@
 import { recordAccess } from "@/lib/access-log";
 import { sendOrderMail } from "@/lib/order-mail";
 import { redactLog, sharedRateLimit } from "@/lib/security";
-import { getOrder, sendPaidOrderToMelhorEnvio, updateOrderStatus } from "@/lib/shop-orders";
+import { cancelRefundedOrder, getOrder, markOrderPaid, sendPaidOrderToMelhorEnvio } from "@/lib/shop-orders";
 
 export type MpPayment = {
-  id?: number;
+  id?: number | string;
   status?: string;
   external_reference?: string;
   transaction_amount?: number;
+  currency_id?: string;
   metadata?: Record<string, string | undefined>;
   payer?: {
     email?: string;
@@ -17,31 +18,22 @@ export type MpPayment = {
 };
 
 export async function settleMercadoPagoPayment(payment: MpPayment) {
-  const orderId = payment.external_reference || payment.metadata?.orderId || "";
-  if (!orderId) return { ok: true as const, ignored: true };
+  const orderId = payment.external_reference ?? "";
+  const paymentId = String(payment.id ?? "");
+  if (!orderId || !/^\d{1,20}$/.test(paymentId)) return { ok: true as const, ignored: true };
   const existing = await getOrder(orderId);
   if (!existing) return { ok: true as const, ignored: true, reason: "unknown_order" as const };
 
   if (payment.status !== "approved") {
-    const rejected =
-      payment.status === "rejected" ||
-      payment.status === "cancelled" ||
-      payment.status === "canceled";
-    const reversed = payment.status === "refunded" || payment.status === "charged_back";
-    if (rejected && (existing.status === "pending" || existing.status === "demo")) {
-      await updateOrderStatus(existing.orderId, "cancelled");
-    } else if (
-      reversed &&
-      (existing.status === "pending" || existing.status === "paid" || existing.status === "demo")
-    ) {
-      await updateOrderStatus(existing.orderId, "cancelled");
+    if (payment.status === "refunded" || payment.status === "charged_back") {
+      await cancelRefundedOrder(existing.orderId, paymentId);
     }
     return { ok: true as const, status: payment.status ?? "" };
   }
 
   const paidCents = Math.round((payment.transaction_amount ?? 0) * 100);
   const expected = existing.totals?.total ?? 0;
-  if (expected <= 0 || Math.abs(paidCents - expected) > 1) {
+  if (payment.currency_id !== "BRL" || !Number.isSafeInteger(paidCents) || expected <= 0 || paidCents !== expected) {
     console.error("[mp] amount mismatch", existing.orderId, paidCents, expected);
     await recordAccess({
       action: "webhook.pagamento",
@@ -52,10 +44,9 @@ export async function settleMercadoPagoPayment(payment: MpPayment) {
     return { ok: false as const, error: "amount_mismatch" as const };
   }
 
-  const alreadyPaid =
-    existing.status === "paid" || existing.status === "posted" || existing.status === "delivered";
-  await updateOrderStatus(existing.orderId, alreadyPaid ? existing.status : "paid");
-  if (alreadyPaid) return { ok: true as const, status: "approved", duplicate: true };
+  if (!(await markOrderPaid(existing.orderId, paymentId))) {
+    return { ok: true as const, status: "approved", duplicate: true };
+  }
 
   await recordAccess({
     action: "webhook.pagamento",
@@ -122,7 +113,10 @@ export async function confirmPendingOrder(orderId: string) {
   url.searchParams.set("criteria", "desc");
   url.searchParams.set("external_reference", order.orderId);
   try {
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8000),
+    });
     if (!response.ok) {
       console.error("[mp] search", response.status, redactLog(await response.text()));
       return;

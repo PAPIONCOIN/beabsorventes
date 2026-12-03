@@ -1,9 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getSql } from "@/lib/db";
-import { adminEmail, adminPassword, sharedRateLimit, sessionCookie, sessionSecret } from "@/lib/security";
-import { hmacDigestEqual, hmacHex } from "@/lib/hmac";
+import { adminEmail, adminPassword, clientRateKey, sharedRateLimit, sessionCookie, sessionSecret } from "@/lib/security";
+import { hexEqual, hmacDigestEqual } from "@/lib/hmac";
 import { recordAccess } from "@/lib/access-log";
+import { readShopSession, sessionFingerprint, writeShopSession } from "@/lib/shop-session";
 
 const COOKIE = "bea_admin";
 
@@ -41,37 +42,13 @@ const customerSchema = z.object({
   password: z.string().min(6).max(72).optional(),
 });
 
-function expectedPassword() {
-  return adminPassword();
-}
-
-function expectedEmail() {
-  return adminEmail();
-}
-
-function cookieSecret() {
-  return sessionSecret() || expectedPassword();
-}
-
-async function signedToken() {
-  return hmacHex(cookieSecret(), "admin-ok");
-}
-
-async function equal(a: string, b: string) {
-  return hmacDigestEqual(cookieSecret(), a, b);
-}
-
-async function cookieValue() {
-  const { getRequest } = await import("@tanstack/react-start/server");
-  const raw = getRequest().headers.get("cookie") ?? "";
-  const match = raw.split(/;\s*/).find((part) => part.startsWith(`${COOKIE}=`));
-  return match ? decodeURIComponent(match.slice(COOKIE.length + 1)) : "";
-}
-
 async function isAdmin() {
-  if (!cookieSecret()) return false;
-  const value = await cookieValue();
-  return Boolean(value) && (await equal(value, await signedToken()));
+  const password = adminPassword();
+  if (!password) return false;
+  const session = await readShopSession(COOKIE);
+  if (!session || session.email !== adminEmail()) return false;
+  const version = await sessionFingerprint(COOKIE, password);
+  return Boolean(version) && (await hexEqual(session.version, version));
 }
 
 export { isAdmin };
@@ -114,37 +91,17 @@ function mapRow(row: {
 
 export async function upsertCustomer(
   input: z.infer<typeof customerSchema>,
-  options?: { overwrite?: boolean },
+  options?: { overwrite?: boolean; createOnly?: boolean; passwordHash?: string },
 ) {
   const data = customerSchema.parse(input);
   const overwrite = Boolean(options?.overwrite);
+  const createOnly = Boolean(options?.createOnly);
+  const passwordHash = options?.passwordHash ?? "";
   const sql = await getSql();
-  await sql`
-    create table if not exists customers (
-      id serial primary key,
-      email text not null unique,
-      name text not null,
-      phone text not null default '',
-      cep text not null default '',
-      street text not null default '',
-      number text not null default '',
-      complement text not null default '',
-      neighborhood text not null default '',
-      city text not null default '',
-      state text not null default '',
-      source text not null default 'cadastro',
-      created_at timestamptz not null default now(),
-      updated_at timestamptz not null default now()
-    )
-  `;
-  await sql`alter table customers add column if not exists password_hash text not null default ''`;
-  await sql`alter table customers add column if not exists reset_token_hash text not null default ''`;
-  await sql`alter table customers add column if not exists reset_expires timestamptz`;
-  await sql`alter table customers add column if not exists document text not null default ''`;
   const rows = await sql<Parameters<typeof mapRow>[0]>`
     insert into customers (
-      email, name, phone, document, cep, street, number, complement, neighborhood, city, state, source, updated_at
-    ) values (
+      email, name, phone, document, cep, street, number, complement, neighborhood, city, state, source, password_hash, updated_at
+    ) select
       ${data.email.toLowerCase()},
       ${data.name},
       ${data.phone},
@@ -157,7 +114,10 @@ export async function upsertCustomer(
       ${data.city},
       ${data.state.toUpperCase().slice(0, 2)},
       ${data.source},
+      ${passwordHash},
       now()
+    where ${passwordHash} = '' or not exists (
+      select 1 from orders where lower(email) = ${data.email.toLowerCase()}
     )
     on conflict (email) do update set
       name = case
@@ -223,6 +183,7 @@ export async function upsertCustomer(
       end,
       source = customers.source,
       updated_at = now()
+    where not ${createOnly}
     returning *
   `;
   const row = rows[0];
@@ -238,33 +199,24 @@ export async function getCustomerByEmail(email: string) {
 }
 
 export const registerCustomer = createServerFn({ method: "POST" })
-  .validator(customerSchema)
+  .validator(customerSchema.extend({ password: z.string().min(10).max(72) }))
   .handler(async ({ data }) => {
     const email = data.email.trim().toLowerCase();
+    const byIp = await sharedRateLimit(await clientRateKey("register"), 20, 60 * 60 * 1000);
+    if (!byIp.ok) return { ok: false as const, customer: null, message: byIp.message };
     const limited = await sharedRateLimit(`register:${email}`, 8, 60 * 60 * 1000);
     if (!limited.ok) {
       return { ok: false as const, customer: null, message: limited.message };
     }
     try {
-      const existing = await getCustomerByEmail(email);
-      if (existing) {
-        const { getPasswordHash } = await import("@/lib/customer-auth");
-        const hash = await getPasswordHash(email);
-        return {
-          ok: false as const,
-          customer: null,
-          message: hash
-            ? "Este e-mail já tem cadastro. Entre ou recupere a senha."
-            : "Este e-mail já está na loja. Entre com o WhatsApp e o CEP do primeiro acesso.",
-        };
-      }
-      const customer = await upsertCustomer({ ...data, email, source: "cadastro" });
+      const { hashPassword } = await import("@/lib/customer-auth");
+      const passwordHash = await hashPassword(data.password);
+      const customer = await upsertCustomer(
+        { ...data, email, source: "cadastro" },
+        { createOnly: true, passwordHash },
+      );
       if (!customer) {
-        return { ok: false as const, customer: null, message: "Não foi possível gravar o cadastro." };
-      }
-      if (data.password) {
-        const { setPasswordForEmail } = await import("@/lib/customer-auth");
-        await setPasswordForEmail(email, data.password);
+        return { ok: false as const, customer: null, message: "Se já usou este e-mail na loja, entre ou solicite um link para criar uma senha." };
       }
       return { ok: true as const, customer };
     } catch (error) {
@@ -273,38 +225,48 @@ export const registerCustomer = createServerFn({ method: "POST" })
     }
   });
 
-export const saveCheckoutCustomer = createServerFn({ method: "POST" })
+export const adminCreateCustomer = createServerFn({ method: "POST" })
   .validator(customerSchema.omit({ password: true }))
-  .handler(async () => {
-    return { ok: false as const, message: "Os dados da compra são gravados no checkout." };
+  .handler(async ({ data }) => {
+    if (!(await isAdmin())) return { ok: false as const, message: "Entre de novo." };
+    try {
+      const customer = await upsertCustomer({ ...data, source: "cadastro" }, { createOnly: true });
+      return customer
+        ? { ok: true as const, customer }
+        : { ok: false as const, message: "Este e-mail já está em outro cadastro." };
+    } catch {
+      return { ok: false as const, message: "Não foi possível salvar este cliente." };
+    }
   });
 
 export const adminLogin = createServerFn({ method: "POST" })
   .validator(
     z.object({
-      email: z.string().trim().email(),
-      password: z.string().min(1),
+      email: z.string().trim().email().max(120),
+      password: z.string().min(1).max(128),
     }),
   )
   .handler(async ({ data }) => {
     const email = data.email.trim().toLowerCase();
-    const limited = await sharedRateLimit(`admin:${email}`);
+    const secret = sessionSecret();
+    const password = adminPassword();
+    if (!secret || !password) {
+      return { ok: false as const, message: "O acesso administrativo está indisponível." };
+    }
+    const limited = await sharedRateLimit(await clientRateKey("admin"));
     if (!limited.ok) {
       await recordAccess({ action: "admin.login", outcome: "bloqueio", actor: email, detail: "muitas tentativas" });
       return { ok: false as const, message: limited.message };
     }
-    const password = expectedPassword();
-    if (!password) {
-      return { ok: false as const, message: "Senha da administração ainda não foi configurada." };
-    }
-    const emailOk = await equal(email, expectedEmail());
-    const passwordOk = await equal(data.password, password);
+    const emailOk = await hmacDigestEqual(secret, email, adminEmail());
+    const passwordOk = await hmacDigestEqual(secret, data.password, password);
     if (!emailOk || !passwordOk) {
       await recordAccess({ action: "admin.login", outcome: "falha", actor: email });
       return { ok: false as const, message: "E-mail ou senha incorretos." };
     }
-    const { setCookie } = await import("@tanstack/react-start/server");
-    setCookie(COOKIE, await signedToken(), sessionCookie(60 * 60 * 24 * 7));
+    const version = await sessionFingerprint(COOKIE, password);
+    const opened = await writeShopSession(COOKIE, email, version, 60 * 60 * 8);
+    if (!opened) return { ok: false as const, message: "O acesso administrativo está indisponível." };
     await recordAccess({ action: "admin.login", outcome: "ok", actor: email });
     return { ok: true as const };
   });
@@ -358,6 +320,8 @@ export const adminUpdateCustomer = createServerFn({ method: "POST" })
       const rows = await sql<Parameters<typeof mapRow>[0]>`
         update customers set
           name = ${data.name},
+          reset_token_hash = case when email = ${email} then reset_token_hash else '' end,
+          reset_expires = case when email = ${email} then reset_expires else null end,
           email = ${email},
           phone = ${data.phone},
           document = ${data.document.replace(/\D/g, "").slice(0, 11)},

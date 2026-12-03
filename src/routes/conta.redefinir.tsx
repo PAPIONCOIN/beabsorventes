@@ -23,15 +23,15 @@ function Redefinir() {
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (password.length < 6) {
-      setError("A senha precisa ter pelo menos 6 caracteres.");
+    if (password.length < 10) {
+      setError("A senha precisa ter pelo menos 10 caracteres.");
       return;
     }
     if (password !== confirm) {
       setError("As senhas não coincidem.");
       return;
     }
-    if (!token) {
+    if (!/^[0-9a-f]{48}$/.test(token)) {
       setError("Este link está incompleto. Peça um novo.");
       return;
     }
@@ -75,7 +75,9 @@ function Redefinir() {
               id="nova-senha"
               type="password"
               required
-              minLength={6}
+              minLength={10}
+              maxLength={72}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
@@ -86,7 +88,9 @@ function Redefinir() {
               id="confirmar-senha"
               type="password"
               required
-              minLength={6}
+              minLength={10}
+              maxLength={72}
+              autoComplete="new-password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
             />

@@ -23,6 +23,7 @@ import { Route as PedidoRouteImport } from './routes/pedido'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as RastreioRouteImport } from './routes/rastreio'
 import { Route as SobreRouteImport } from './routes/sobre'
+import { Route as ContaIndexRouteImport } from './routes/conta.index'
 import { Route as ContaRecuperarRouteImport } from './routes/conta.recuperar'
 import { Route as ContaRedefinirRouteImport } from './routes/conta.redefinir'
 import { Route as ProdutoSlugRouteImport } from './routes/produto.$slug'
@@ -99,6 +100,11 @@ const SobreRoute = SobreRouteImport.update({
   path: '/sobre',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContaIndexRoute = ContaIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ContaRoute,
+} as any)
 const ContaRecuperarRoute = ContaRecuperarRouteImport.update({
   id: '/recuperar',
   path: '/recuperar',
@@ -143,6 +149,7 @@ export interface FileRoutesByFullPath {
   '/conta/recuperar': typeof ContaRecuperarRoute
   '/conta/redefinir': typeof ContaRedefinirRoute
   '/produto/$slug': typeof ProdutoSlugRoute
+  '/conta/': typeof ContaIndexRoute
   '/api/webhooks/mercadopago': typeof ApiWebhooksMercadopagoRoute
   '/api/webhooks/rastreio': typeof ApiWebhooksRastreioRoute
 }
@@ -152,7 +159,6 @@ export interface FileRoutesByTo {
   '/cadastro': typeof CadastroRoute
   '/checkout': typeof CheckoutRoute
   '/compras': typeof ComprasRoute
-  '/conta': typeof ContaRouteWithChildren
   '/contato': typeof ContatoRoute
   '/cuidados': typeof CuidadosRoute
   '/guia': typeof GuiaRoute
@@ -164,6 +170,7 @@ export interface FileRoutesByTo {
   '/conta/recuperar': typeof ContaRecuperarRoute
   '/conta/redefinir': typeof ContaRedefinirRoute
   '/produto/$slug': typeof ProdutoSlugRoute
+  '/conta': typeof ContaIndexRoute
   '/api/webhooks/mercadopago': typeof ApiWebhooksMercadopagoRoute
   '/api/webhooks/rastreio': typeof ApiWebhooksRastreioRoute
 }
@@ -186,6 +193,7 @@ export interface FileRoutesById {
   '/conta/recuperar': typeof ContaRecuperarRoute
   '/conta/redefinir': typeof ContaRedefinirRoute
   '/produto/$slug': typeof ProdutoSlugRoute
+  '/conta/': typeof ContaIndexRoute
   '/api/webhooks/mercadopago': typeof ApiWebhooksMercadopagoRoute
   '/api/webhooks/rastreio': typeof ApiWebhooksRastreioRoute
 }
@@ -209,6 +217,7 @@ export interface FileRouteTypes {
     | '/conta/recuperar'
     | '/conta/redefinir'
     | '/produto/$slug'
+    | '/conta/'
     | '/api/webhooks/mercadopago'
     | '/api/webhooks/rastreio'
   fileRoutesByTo: FileRoutesByTo
@@ -218,7 +227,6 @@ export interface FileRouteTypes {
     | '/cadastro'
     | '/checkout'
     | '/compras'
-    | '/conta'
     | '/contato'
     | '/cuidados'
     | '/guia'
@@ -230,6 +238,7 @@ export interface FileRouteTypes {
     | '/conta/recuperar'
     | '/conta/redefinir'
     | '/produto/$slug'
+    | '/conta'
     | '/api/webhooks/mercadopago'
     | '/api/webhooks/rastreio'
   id:
@@ -251,6 +260,7 @@ export interface FileRouteTypes {
     | '/conta/recuperar'
     | '/conta/redefinir'
     | '/produto/$slug'
+    | '/conta/'
     | '/api/webhooks/mercadopago'
     | '/api/webhooks/rastreio'
   fileRoutesById: FileRoutesById
@@ -375,6 +385,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SobreRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/conta/': {
+      id: '/conta/'
+      path: '/'
+      fullPath: '/conta/'
+      preLoaderRoute: typeof ContaIndexRouteImport
+      parentRoute: typeof ContaRoute
+    }
     '/conta/recuperar': {
       id: '/conta/recuperar'
       path: '/recuperar'
@@ -416,11 +433,13 @@ declare module '@tanstack/react-router' {
 interface ContaRouteChildren {
   ContaRecuperarRoute: typeof ContaRecuperarRoute
   ContaRedefinirRoute: typeof ContaRedefinirRoute
+  ContaIndexRoute: typeof ContaIndexRoute
 }
 
 const ContaRouteChildren: ContaRouteChildren = {
   ContaRecuperarRoute: ContaRecuperarRoute,
   ContaRedefinirRoute: ContaRedefinirRoute,
+  ContaIndexRoute: ContaIndexRoute,
 }
 
 const ContaRouteWithChildren = ContaRoute._addFileChildren(ContaRouteChildren)

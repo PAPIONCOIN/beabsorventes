@@ -23,7 +23,10 @@ describe("navegador: compra e frete", () => {
 
   before(async () => {
     assert.ok(await shopUp(), `loja fora do ar em ${BASE}`);
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({
+      headless: true,
+      executablePath: process.env.SHOP_CHROMIUM_PATH,
+    });
     page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.on("pageerror", (error) => {
       pageErrors.push(error.message);
@@ -101,5 +104,52 @@ describe("navegador: compra e frete", () => {
     assert.match(body, /E-mail/);
     assert.match(body, /CPF/);
     assert.match(body, /Senha|WhatsApp|CEP/i);
+  });
+
+  it("permite criar uma senha de primeiro acesso com um link de uso único", {
+    skip: !process.env.SHOP_TEST_ADMIN_PASSWORD || new URL(BASE).hostname !== "127.0.0.1",
+  }, async () => {
+    assert.ok(browser);
+    const admin = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const customer = await browser.newPage();
+    const email = `recuperacao-${Date.now()}@example.test`;
+    const password = "local-review-customer-94";
+    try {
+      await admin.goto(`${BASE}/admin`);
+      await admin.locator("#email-admin").fill("review-admin@example.test");
+      await admin.locator("#senha").fill(process.env.SHOP_TEST_ADMIN_PASSWORD);
+      await admin.getByRole("button", { name: "Entrar" }).click();
+      await admin.getByRole("heading", { name: "Pedidos e clientes" }).waitFor();
+      await admin.getByPlaceholder("Nome", { exact: true }).fill("Cliente de revisão");
+      await admin.getByPlaceholder("E-mail", { exact: true }).fill(email);
+      await admin.getByRole("button", { name: "Salvar cliente" }).click();
+      const row = admin.getByRole("row").filter({ hasText: email });
+      await row.getByRole("button", { name: "Gerar link de acesso" }).click();
+      const linkField = admin.locator("#customer-recovery-link");
+      await linkField.waitFor();
+      const link = new URL(await linkField.inputValue());
+      const resetPage = `${BASE}${link.pathname}${link.search}`;
+
+      await customer.goto(resetPage, { waitUntil: "networkidle" });
+      await customer.locator("#nova-senha").fill(password);
+      await customer.locator("#confirmar-senha").fill(password);
+      await customer.getByRole("button", { name: "Salvar senha" }).click();
+      await customer.getByText("Senha atualizada", { exact: false }).waitFor({ timeout: 10000 });
+
+      await customer.goto(resetPage, { waitUntil: "networkidle" });
+      await customer.locator("#nova-senha").fill(password);
+      await customer.locator("#confirmar-senha").fill(password);
+      await customer.getByRole("button", { name: "Salvar senha" }).click();
+      await customer.getByText("Este link expirou ou já foi usado", { exact: false }).waitFor();
+
+      await customer.goto(`${BASE}/conta`);
+      await customer.locator("#login-email").fill(email);
+      await customer.locator("#login-senha").fill(password);
+      await customer.getByRole("button", { name: "Entrar" }).click();
+      await customer.waitForURL("**/compras");
+    } finally {
+      await admin.close();
+      await customer.close();
+    }
   });
 });
