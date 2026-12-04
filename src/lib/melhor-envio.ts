@@ -328,7 +328,7 @@ async function meFetch(path: string, init?: RequestInit) {
     signal: init?.signal ?? AbortSignal.timeout(12000),
   });
   const text = await response.text();
-  let data: unknown = null;
+  let data: unknown;
   try {
     data = text ? JSON.parse(text) : null;
   } catch {
@@ -834,7 +834,6 @@ export async function listMelhorEnvioShipments() {
       if (!item) continue;
       const prev = byId.get(item.id);
       if (!prev || (item.tracking && !prev.tracking)) byId.set(item.id, item);
-      else if (!prev) byId.set(item.id, item);
     }
   }
   return [...byId.values()];
