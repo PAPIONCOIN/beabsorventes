@@ -1,4 +1,5 @@
 import { pendingMigrations } from "../../scripts/migration-plan.mjs";
+import { normalizePostgresConnectionString } from "../../scripts/postgres-connection-string.mjs";
 
 /** Which database backend is active. */
 export type DbSource = "neon" | "pglite";
@@ -68,7 +69,7 @@ const OID_INTERVAL = 1186;
 const identity = (v: string) => v;
 
 function neonConnectionString(url: string) {
-  if (/[?&]sslmode=/i.test(url)) return url;
+  if (/[?&]sslmode=/i.test(url)) return normalizePostgresConnectionString(url);
   return `${url}${url.includes("?") ? "&" : "?"}sslmode=verify-full`;
 }
 
